@@ -10,7 +10,7 @@ from config.settings import base
 globals().update({name: value for name, value in vars(base).items() if name.isupper()})
 
 DEBUG = False
-_seo_origin = urlsplit(SEO_SITE_URL)
+_seo_origin = urlsplit(base.SEO_SITE_URL)
 if (
     _seo_origin.scheme != "https"
     or not _seo_origin.hostname

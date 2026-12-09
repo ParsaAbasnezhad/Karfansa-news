@@ -3,13 +3,16 @@
 from math import ceil
 
 from django.http import HttpRequest
-from ninja import Query, Router
+from ninja import Router
+from ninja.params.functions import Query
 
 from apps.common.exceptions import AppError, NotFoundError
 from apps.news import selectors
 from apps.news.schemas import HeadlinesOut, NewsDetailOut, NewsListOut
 
 router = Router()
+PAGE_QUERY = Query(1, ge=1)
+PAGE_SIZE_QUERY = Query(12, ge=1, le=50)
 
 
 @router.get("/headlines/", response=HeadlinesOut, operation_id="news_headlines")
@@ -41,8 +44,8 @@ def list_news(
     topic: str = "",
     q: str = "",
     ordering: str = "-published_at",
-    page: int = Query(1, ge=1),
-    page_size: int = Query(12, ge=1, le=50),
+    page: int = PAGE_QUERY,
+    page_size: int = PAGE_SIZE_QUERY,
 ) -> dict[str, object]:
     order = ordering.strip() or "-published_at"
     if order not in selectors.PUBLIC_ORDERING:

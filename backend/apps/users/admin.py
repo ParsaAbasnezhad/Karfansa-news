@@ -1,13 +1,30 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.http import HttpRequest
 
 from apps.users.models import OTPChallenge, ResetAuthorization, User
 
+if TYPE_CHECKING:
+
+    class UserAdminBase(DjangoUserAdmin[User]): ...
+
+    class OTPChallengeAdminBase(admin.ModelAdmin[OTPChallenge]): ...
+
+    class ResetAuthorizationAdminBase(admin.ModelAdmin[ResetAuthorization]): ...
+else:
+    UserAdminBase = DjangoUserAdmin
+    OTPChallengeAdminBase = admin.ModelAdmin
+    ResetAuthorizationAdminBase = admin.ModelAdmin
+
 
 @admin.register(User)
-class UserAdmin(DjangoUserAdmin):
+class UserAdmin(UserAdminBase):
     fieldsets = (
-        *DjangoUserAdmin.fieldsets,
+        *cast(tuple[Any, ...], UserAdminBase.fieldsets),
         (
             "Verified contacts",
             {
@@ -45,11 +62,11 @@ class UserAdmin(DjangoUserAdmin):
     )
     ordering = ("-date_joined",)
     list_per_page = 40
-    readonly_fields = (*DjangoUserAdmin.readonly_fields, "email_verified_at", "mobile_verified_at")
+    readonly_fields = (*UserAdminBase.readonly_fields, "email_verified_at", "mobile_verified_at")
 
 
 @admin.register(OTPChallenge)
-class OTPChallengeAdmin(admin.ModelAdmin):
+class OTPChallengeAdmin(OTPChallengeAdminBase):
     list_display = (
         "id",
         "user",
@@ -84,12 +101,12 @@ class OTPChallengeAdmin(admin.ModelAdmin):
         "invalidated_at",
     )
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
         return False
 
 
 @admin.register(ResetAuthorization)
-class ResetAuthorizationAdmin(admin.ModelAdmin):
+class ResetAuthorizationAdmin(ResetAuthorizationAdminBase):
     list_display = ("token_digest", "user", "created_at", "expires_at", "consumed_at")
     search_fields = ("token_digest", "user__username", "user__email")
     list_select_related = ("user",)
@@ -99,5 +116,5 @@ class ResetAuthorizationAdmin(admin.ModelAdmin):
     list_per_page = 40
     readonly_fields = ("token_digest", "user", "created_at", "expires_at", "consumed_at")
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
         return False

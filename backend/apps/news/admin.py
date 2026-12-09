@@ -1,22 +1,58 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from .models import News, NewsFetchRun, NewsIntake, NewsSource, NewsTopic
 
+if TYPE_CHECKING:
+
+    class NewsSourceAdminBase(admin.ModelAdmin[NewsSource]): ...
+
+    class NewsTopicAdminBase(admin.ModelAdmin[NewsTopic]): ...
+
+    class NewsAdminBase(admin.ModelAdmin[News]): ...
+
+    class NewsIntakeAdminBase(admin.ModelAdmin[NewsIntake]): ...
+
+    class NewsFetchRunAdminBase(admin.ModelAdmin[NewsFetchRun]): ...
+else:
+    NewsSourceAdminBase = admin.ModelAdmin
+    NewsTopicAdminBase = admin.ModelAdmin
+    NewsAdminBase = admin.ModelAdmin
+    NewsIntakeAdminBase = admin.ModelAdmin
+    NewsFetchRunAdminBase = admin.ModelAdmin
+
 
 @admin.action(description="فعال‌کردن منابع انتخاب‌شده")
-def activate_sources(modeladmin, request, queryset):
+def activate_sources(
+    modeladmin: admin.ModelAdmin[NewsSource],
+    request: HttpRequest,
+    queryset: QuerySet[NewsSource],
+) -> None:
     updated = queryset.update(is_active=True)
     modeladmin.message_user(request, f"{updated} منبع فعال شد.", messages.SUCCESS)
 
 
 @admin.action(description="غیرفعال‌کردن منابع انتخاب‌شده")
-def deactivate_sources(modeladmin, request, queryset):
+def deactivate_sources(
+    modeladmin: admin.ModelAdmin[NewsSource],
+    request: HttpRequest,
+    queryset: QuerySet[NewsSource],
+) -> None:
     updated = queryset.update(is_active=False)
     modeladmin.message_user(request, f"{updated} منبع غیرفعال شد.", messages.SUCCESS)
 
 
 @admin.action(description="انتشار خبرهای انتخاب‌شده")
-def publish_news(modeladmin, request, queryset):
+def publish_news(
+    modeladmin: admin.ModelAdmin[News],
+    request: HttpRequest,
+    queryset: QuerySet[News],
+) -> None:
     updated = queryset.update(is_published=True, is_archived=False)
     if updated:
         from apps.editorial.sitemap import invalidate_sitemaps
@@ -26,7 +62,11 @@ def publish_news(modeladmin, request, queryset):
 
 
 @admin.action(description="بایگانی خبرهای انتخاب‌شده")
-def archive_news(modeladmin, request, queryset):
+def archive_news(
+    modeladmin: admin.ModelAdmin[News],
+    request: HttpRequest,
+    queryset: QuerySet[News],
+) -> None:
     updated = queryset.update(is_archived=True, is_published=False)
     if updated:
         from apps.editorial.sitemap import invalidate_sitemaps
@@ -36,7 +76,7 @@ def archive_news(modeladmin, request, queryset):
 
 
 @admin.register(NewsSource)
-class NewsSourceAdmin(admin.ModelAdmin):
+class NewsSourceAdmin(NewsSourceAdminBase):
     list_display = (
         "name",
         "category",
@@ -105,7 +145,7 @@ class NewsSourceAdmin(admin.ModelAdmin):
 
 
 @admin.register(NewsTopic)
-class NewsTopicAdmin(admin.ModelAdmin):
+class NewsTopicAdmin(NewsTopicAdminBase):
     list_display = ("name", "position", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name",)
@@ -115,7 +155,7 @@ class NewsTopicAdmin(admin.ModelAdmin):
 
 
 @admin.register(News)
-class NewsAdmin(admin.ModelAdmin):
+class NewsAdmin(NewsAdminBase):
     list_display = (
         "title",
         "source",
@@ -173,7 +213,7 @@ class NewsAdmin(admin.ModelAdmin):
 
 
 @admin.register(NewsIntake)
-class NewsIntakeAdmin(admin.ModelAdmin):
+class NewsIntakeAdmin(NewsIntakeAdminBase):
     list_display = ("title", "source", "status", "topic_name", "score", "reviewed_at")
     list_filter = ("status", "source", "topic_name")
     search_fields = ("title", "original_url", "guid", "decision_reason")
@@ -186,7 +226,7 @@ class NewsIntakeAdmin(admin.ModelAdmin):
 
 
 @admin.register(NewsFetchRun)
-class NewsFetchRunAdmin(admin.ModelAdmin):
+class NewsFetchRunAdmin(NewsFetchRunAdminBase):
     list_display = (
         "started_at",
         "finished_at",
@@ -205,8 +245,8 @@ class NewsFetchRunAdmin(admin.ModelAdmin):
     list_per_page = 40
     readonly_fields = tuple(field.name for field in NewsFetchRun._meta.fields)
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
         return False
 
-    def has_delete_permission(self, request, obj=None):
+    def has_delete_permission(self, request: HttpRequest, obj: NewsFetchRun | None = None) -> bool:
         return False

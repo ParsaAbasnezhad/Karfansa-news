@@ -1,4 +1,6 @@
 # ruff: noqa: RUF001 - Persian field labels intentionally contain Arabic-script confusables.
+from typing import Any, Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -13,16 +15,16 @@ class SingletonModel(models.Model):
     class Meta:
         abstract = True
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         self.pk = 1
         super().save(*args, **kwargs)
 
-    def delete(self, *args, **kwargs):
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValidationError("این صفحه قابل حذف نیست.")
 
     @classmethod
-    def load(cls):
-        obj, _created = cls.objects.get_or_create(pk=1)
+    def load(cls: type[Self]) -> Self:
+        obj, _created = cls._default_manager.get_or_create(pk=1)
         return obj
 
 

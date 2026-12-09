@@ -1,0 +1,9 @@
+class FeedParserDict(dict[str, object]): ...
+
+class FeedParserResult:
+    entries: list[FeedParserDict]
+    bozo: bool
+
+    def get(self, key: str, default: object = ...) -> object: ...
+
+def parse(data: bytes) -> FeedParserResult: ...

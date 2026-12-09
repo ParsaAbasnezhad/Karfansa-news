@@ -4,7 +4,7 @@ from celery import shared_task
 from django.db import DatabaseError
 
 from apps.news.services.retention import cleanup_expired_news
-from apps.news.services.rss_fetcher import fetch_all_sources
+from apps.news.services.rss_fetcher import FetchResult, fetch_all_sources
 
 
 @shared_task(
@@ -17,7 +17,7 @@ from apps.news.services.rss_fetcher import fetch_all_sources
     acks_late=True,
     reject_on_worker_lost=True,
 )
-def fetch_rss_news() -> list[dict[str, object]]:
+def fetch_rss_news() -> list[FetchResult]:
     """Fetch and filter configured RSS feeds for public news listings."""
     return fetch_all_sources()
 

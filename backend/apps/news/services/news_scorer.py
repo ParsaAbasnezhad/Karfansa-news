@@ -1,4 +1,6 @@
 import re
+from collections.abc import Iterable
+from typing import TypedDict
 
 from apps.news.models import News, NewsTopic
 
@@ -148,6 +150,22 @@ TITLE_MATCH_WEIGHT = 50
 SUMMARY_MATCH_WEIGHT = 15
 
 
+class ScoreEvidence(TypedDict):
+    score: int
+    title_matches: list[str]
+    summary_matches: list[str]
+    weighted_matches: int
+    multiword_title_matches: int
+    tag_matches: list[str]
+    direct_topic_tag: bool
+
+
+class ClassifiedNews(TypedDict):
+    title: str
+    topic: str | None
+    score: int
+
+
 def normalize_text(value: str) -> str:
     """یکسان‌سازی متن فارسی برای مقایسه کلمات کلیدی."""
     value = value or ""
@@ -171,7 +189,7 @@ def _keyword_in(keyword_norm: str, text_norm: str) -> bool:
     return re.search(pattern, text_norm) is not None
 
 
-def _normalize_keywords(keywords) -> list[str]:
+def _normalize_keywords(keywords: Iterable[str] | None) -> list[str]:
     seen = set()
     result = []
     for kw in keywords or []:
@@ -182,7 +200,13 @@ def _normalize_keywords(keywords) -> list[str]:
     return result
 
 
-def _score_matches(title_norm, summary_norm, keyword_norms, tags=None, topic_name=""):
+def _score_matches(
+    title_norm: str,
+    summary_norm: str,
+    keyword_norms: list[str],
+    tags: list[str] | None = None,
+    topic_name: str = "",
+) -> ScoreEvidence:
     specific_keywords = [kw for kw in keyword_norms if kw not in GENERIC_KEYWORDS]
     title_matches = _independent_matches(specific_keywords, title_norm)
     summary_matches = _independent_matches(
@@ -223,7 +247,7 @@ def _score_matches(title_norm, summary_norm, keyword_norms, tags=None, topic_nam
     }
 
 
-def _independent_matches(keyword_norms, text_norm):
+def _independent_matches(keyword_norms: list[str], text_norm: str) -> list[str]:
     candidates = []
     for keyword in keyword_norms:
         pattern = r"(?<![\w\u0600-\u06FF])" + re.escape(keyword) + r"(?![\w\u0600-\u06FF])"
@@ -231,8 +255,8 @@ def _independent_matches(keyword_norms, text_norm):
         if match:
             candidates.append((match.start(), match.end(), keyword))
 
-    selected = []
-    matches = []
+    selected: list[tuple[int, int]] = []
+    matches: list[str] = []
     for start, end, keyword in sorted(
         candidates,
         key=lambda item: (item[1] - item[0], item[2]),
@@ -247,7 +271,12 @@ def _independent_matches(keyword_norms, text_norm):
     return matches
 
 
-def classify_content_with_reason(title, summary, topics=None, tags=None):
+def classify_content_with_reason(
+    title: str,
+    summary: str,
+    topics: Iterable[NewsTopic] | None = None,
+    tags: Iterable[str] | None = None,
+) -> tuple[NewsTopic | None, int, str]:
     """Return a topic decision and a short, auditable explanation."""
     normalized_title = normalize_text(title)
     normalized_summary = normalize_text(summary)
@@ -275,9 +304,9 @@ def classify_content_with_reason(title, summary, topics=None, tags=None):
         topics = NewsTopic.objects.filter(is_active=True)
 
     best_topic = None
-    best_rank = None
+    best_rank: tuple[int, bool, int, int, int, int, int, str] | None = None
     best_score = 0
-    best_evidence = None
+    best_evidence: ScoreEvidence | None = None
     best_rejected_score = 0
     best_rejection_reason = ""
 
@@ -367,7 +396,12 @@ def classify_content_with_reason(title, summary, topics=None, tags=None):
     return best_topic, round(best_score), reason
 
 
-def classify_content(title, summary, topics=None, tags=None):
+def classify_content(
+    title: str,
+    summary: str,
+    topics: Iterable[NewsTopic] | None = None,
+    tags: Iterable[str] | None = None,
+) -> tuple[NewsTopic | None, int]:
     """Compatibility wrapper returning the original (topic, score) pair."""
     topic, score, _ = classify_content_with_reason(title, summary, topics, tags)
     return topic, score if topic is not None else 0
@@ -376,7 +410,13 @@ def classify_content(title, summary, topics=None, tags=None):
 # -------------------------------
 # سازگاری: تابع قدیمی حفظ شود اما از منطق مشترک استفاده کند
 # -------------------------------
-def calculate_topic_score(title, summary, keywords, tags=None, topic_name=""):
+def calculate_topic_score(
+    title: str,
+    summary: str,
+    keywords: Iterable[str],
+    tags: Iterable[str] | None = None,
+    topic_name: str = "",
+) -> int:
     """محاسبه امتیاز ارتباط خبر با یک موضوع (هم‌راستا با classify_content)."""
     keyword_norms = _normalize_keywords(keywords)
     if not keyword_norms:
@@ -395,7 +435,7 @@ def calculate_topic_score(title, summary, keywords, tags=None, topic_name=""):
     )
 
 
-def classify_news(news):
+def classify_news(news: News) -> ClassifiedNews:
     """دسته‌بندی خبر با استفاده از الگوریتم مشترک."""
     topic, score = classify_content(title=news.title, summary=news.summary)
     news.topic = topic
@@ -404,7 +444,7 @@ def classify_news(news):
     return {"title": news.title, "topic": topic.name if topic else None, "score": score}
 
 
-def classify_unclassified_news():
+def classify_unclassified_news() -> list[ClassifiedNews]:
     """دسته‌بندی خبرهایی که هنوز موضوع ندارند."""
     news_items = News.objects.filter(topic__isnull=True)
     return [classify_news(news) for news in news_items]

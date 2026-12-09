@@ -1,22 +1,42 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from .models import ContactMessage
 
+if TYPE_CHECKING:
+
+    class ContactMessageAdminBase(admin.ModelAdmin[ContactMessage]): ...
+else:
+    ContactMessageAdminBase = admin.ModelAdmin
+
 
 @admin.action(description="علامت‌گذاری به‌عنوان خوانده‌شده")
-def mark_read(modeladmin, request, queryset):
+def mark_read(
+    modeladmin: admin.ModelAdmin[ContactMessage],
+    request: HttpRequest,
+    queryset: QuerySet[ContactMessage],
+) -> None:
     updated = queryset.update(is_read=True)
     modeladmin.message_user(request, f"{updated} پیام خوانده شد.", messages.SUCCESS)
 
 
 @admin.action(description="علامت‌گذاری به‌عنوان خوانده‌نشده")
-def mark_unread(modeladmin, request, queryset):
+def mark_unread(
+    modeladmin: admin.ModelAdmin[ContactMessage],
+    request: HttpRequest,
+    queryset: QuerySet[ContactMessage],
+) -> None:
     updated = queryset.update(is_read=False)
     modeladmin.message_user(request, f"{updated} پیام خوانده‌نشده شد.", messages.WARNING)
 
 
 @admin.register(ContactMessage)
-class ContactMessageAdmin(admin.ModelAdmin):
+class ContactMessageAdmin(ContactMessageAdminBase):
     list_display = ("subject", "name", "phone", "email", "is_read", "created_at")
     list_filter = ("is_read", "subject", "created_at")
     search_fields = ("name", "phone", "email", "subject", "message")
@@ -32,5 +52,5 @@ class ContactMessageAdmin(admin.ModelAdmin):
         ("وضعیت", {"fields": ("is_read",)}),
     )
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
         return False

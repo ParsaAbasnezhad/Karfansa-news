@@ -163,7 +163,7 @@ def _static_entries(
         if start < fixed_count
         else None
     )
-    fixed = [("/", None)]
+    fixed: list[tuple[str, datetime | None]] = [("/", None)]
     if include_news:
         fixed.append(("/news", None))
     if include_editorial:

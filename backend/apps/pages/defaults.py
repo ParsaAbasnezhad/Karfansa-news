@@ -1,6 +1,23 @@
 # ruff: noqa: RUF001 - Persian copy intentionally contains Arabic-script confusables.
 """Default About/Contact copy used when the CMS row is first created."""
 
+from typing import TypedDict
+
+
+class AboutFeatureDefault(TypedDict):
+    kind: str
+    label: str
+    title: str
+    body: str
+    sort_order: int
+
+
+class ContactFAQDefault(TypedDict):
+    question: str
+    answer: str
+    sort_order: int
+
+
 ABOUT_DEFAULTS = {
     "hero_kicker": "تحریریهٔ خبری کارفنسا",
     "title": "خبر اقتصادی، با منبع و موضوع مشخص",
@@ -39,7 +56,7 @@ ABOUT_DEFAULTS = {
     ),
 }
 
-ABOUT_FEATURE_DEFAULTS = [
+ABOUT_FEATURE_DEFAULTS: list[AboutFeatureDefault] = [
     {
         "kind": "purpose",
         "label": "منبع",
@@ -92,7 +109,7 @@ CONTACT_DEFAULTS = {
     ),
 }
 
-CONTACT_FAQ_DEFAULTS = [
+CONTACT_FAQ_DEFAULTS: list[ContactFAQDefault] = [
     {
         "question": "پیام من کجا می‌رود؟",
         "answer": (

@@ -29,7 +29,7 @@ def enqueue_otp_challenge(challenge_id: UUID | str) -> bool:
     return True
 
 
-@shared_task(name="apps.users.dispatch_otp_challenge")  # type: ignore[untyped-decorator]
+@shared_task(name="apps.users.dispatch_otp_challenge")
 def dispatch_otp_challenge(challenge_id: str) -> None:
     # Import lazily to avoid a cycle between the service and Celery task.
     from apps.users.otp import generate_and_dispatch_challenge
@@ -49,7 +49,7 @@ def deliver_notice_for_user(user_id: int) -> None:
             send_password_changed_sms_notice(destination=mobile)
 
 
-@shared_task(  # type: ignore[untyped-decorator]
+@shared_task(
     name="apps.users.deliver_password_changed_notice",
     autoretry_for=(DeliveryError,),
     retry_backoff=True,
@@ -60,7 +60,7 @@ def deliver_password_changed_notice(user_id: int) -> None:
     deliver_notice_for_user(user_id)
 
 
-@shared_task(name="apps.users.cleanup_security_records")  # type: ignore[untyped-decorator]
+@shared_task(name="apps.users.cleanup_security_records")
 def cleanup_security_records() -> dict[str, int]:
     """Purge old terminal tokens and release stale, unverified signup claims."""
     now = timezone.now()

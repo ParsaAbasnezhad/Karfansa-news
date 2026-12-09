@@ -70,7 +70,7 @@ class NewsSource(models.Model):
         verbose_name = "منبع خبری"
         verbose_name_plural = "منابع خبری"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -106,7 +106,7 @@ class NewsFetchRun(models.Model):
         ordering = ["-started_at"]
         indexes = [models.Index(fields=["-started_at", "status"])]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"RSS {self.started_at:%Y-%m-%d %H:%M} ({self.status})"
 
 
@@ -127,7 +127,7 @@ class NewsTopic(models.Model):
         verbose_name_plural = "موضوعات خبری"
         ordering = ["position", "name"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -176,7 +176,7 @@ class News(models.Model):
             models.Index(fields=["topic", "-published_at"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.title
 
 
@@ -240,5 +240,5 @@ class NewsIntake(models.Model):
         verbose_name_plural = "بررسی اخبار"
         ordering = ["-reviewed_at"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.title

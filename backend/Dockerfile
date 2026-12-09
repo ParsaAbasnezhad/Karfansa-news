@@ -33,7 +33,8 @@ CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 # ----------------------------------------------------------------- production
 FROM base AS production
 ENV DJANGO_SETTINGS_MODULE=config.settings.production
-RUN uv sync --frozen --no-install-project --no-dev
+RUN UV_HTTP_TIMEOUT=120 UV_HTTP_RETRIES=5 UV_CONCURRENT_DOWNLOADS=2 \
+    uv sync --frozen --no-install-project --no-dev
 COPY --chown=app:app . .
 RUN mkdir -p /app/media /app/staticfiles
 EXPOSE 8000

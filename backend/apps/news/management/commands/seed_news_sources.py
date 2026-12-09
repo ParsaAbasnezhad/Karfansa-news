@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.core.management.base import BaseCommand
 
 from apps.news.models import NewsSource
@@ -9,7 +11,7 @@ class Command(BaseCommand):
         "Add the checked Persian business and economy RSS sources without overwriting admin choices"
     )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         created_count = 0
         existing_count = 0
 

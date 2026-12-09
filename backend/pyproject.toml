@@ -25,6 +25,7 @@ package = false
 
 [dependency-groups]
 dev = [
+    "celery-types",
     "django-stubs>=6.1.2",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
@@ -57,6 +58,7 @@ quote-style = "double"
 python_version = "3.12"
 strict = true
 plugins = ["mypy_django_plugin.main"]
+mypy_path = "stubs"
 exclude = ["migrations/", "tests/"]
 
 [[tool.mypy.overrides]]

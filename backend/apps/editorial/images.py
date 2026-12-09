@@ -5,14 +5,15 @@ import logging
 from pathlib import PurePosixPath
 
 from django.core.files.base import ContentFile
+from django.db.models.fields.files import ImageFieldFile
 from PIL import Image, ImageOps
 
 logger = logging.getLogger(__name__)
 TARGET_WIDTHS = (480, 960, 1600)
 
 
-def create_webp_variants(field) -> dict[str, str]:
-    if not field:
+def create_webp_variants(field: ImageFieldFile) -> dict[str, str]:
+    if not field or not field.name:
         return {}
     variants: dict[str, str] = {}
     try:

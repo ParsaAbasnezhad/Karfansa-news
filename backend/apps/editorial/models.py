@@ -4,6 +4,7 @@ import math
 import re
 import uuid
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -82,7 +83,7 @@ class EditorialCategory(models.Model):
     def __str__(self) -> str:
         return self.name
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             self.slug = _unique_slug(self, self.name, max_length=120)
         self._validate_canonical_target()
@@ -130,7 +131,7 @@ class EditorialTag(models.Model):
     def __str__(self) -> str:
         return self.name
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             self.slug = _unique_slug(self, self.name, max_length=100)
         super().save(*args, **kwargs)
@@ -240,7 +241,7 @@ class EditorialArticle(models.Model):
     def __str__(self) -> str:
         return self.title
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         previous_image = (
             type(self).objects.filter(pk=self.pk).values_list("featured_image", flat=True).first()
             if self.pk
@@ -327,7 +328,7 @@ class EditorialImage(models.Model):
     def __str__(self) -> str:
         return self.caption or f"تصویر {self.pk}"
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         previous_image = (
             type(self).objects.filter(pk=self.pk).values_list("image", flat=True).first()
             if self.pk

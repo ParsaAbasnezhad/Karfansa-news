@@ -3,16 +3,20 @@
 import hashlib
 import logging
 import re
+from collections.abc import Mapping
 from math import ceil
 from urllib.parse import urlsplit
 
 from django.core.cache import cache
 from django.db.models import F
+from django.db.models.fields.files import FieldFile
 from django.http import HttpRequest
-from ninja import Query, Router
+from ninja import Router
+from ninja.params.functions import Query
 
 from apps.common.client_ip import client_ip
 from apps.common.exceptions import AppError, NotFoundError
+from apps.users.models import User
 
 from . import selectors
 from .models import EditorialArticle, EditorialCategory, EditorialImage
@@ -29,13 +33,15 @@ from .seo import effective_canonical_url
 router = Router()
 logger = logging.getLogger(__name__)
 BOT_USER_AGENT = re.compile(r"bot|crawler|spider|slurp|preview", re.IGNORECASE)
+PAGE_QUERY = Query(1, ge=1)
+PAGE_SIZE_QUERY = Query(12, ge=1, le=50)
 
 
-def _image_url(request: HttpRequest, image) -> str:
+def _image_url(request: HttpRequest, image: FieldFile | None) -> str:
     return image.url if image else ""
 
 
-def _srcset(image, variants: dict[str, str]) -> str:
+def _srcset(image: FieldFile | None, variants: Mapping[str, str]) -> str:
     if not image:
         return ""
     return ", ".join(
@@ -44,7 +50,7 @@ def _srcset(image, variants: dict[str, str]) -> str:
     )
 
 
-def _person_name(person) -> str:
+def _person_name(person: User | None) -> str:
     return person.get_full_name().strip() if person else ""
 
 
@@ -136,8 +142,8 @@ def list_editorial(
     category: str = "",
     q: str = "",
     ordering: str = "-published_at",
-    page: int = Query(1, ge=1),
-    page_size: int = Query(12, ge=1, le=50),
+    page: int = PAGE_QUERY,
+    page_size: int = PAGE_SIZE_QUERY,
 ) -> dict[str, object]:
     order = ordering.strip() or "-published_at"
     if order not in selectors.PUBLIC_ORDERING:

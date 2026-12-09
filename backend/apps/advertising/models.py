@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
@@ -54,7 +56,7 @@ class AdvertisementSlide(TimeStampedModel):
         if self.starts_at and self.ends_at and self.starts_at >= self.ends_at:
             raise ValidationError({"ends_at": "زمان پایان باید بعد از زمان شروع باشد."})
 
-    def is_currently_visible(self, now=None) -> bool:
+    def is_currently_visible(self, now: datetime | None = None) -> bool:
         moment = now or timezone.now()
         if not self.is_active:
             return False

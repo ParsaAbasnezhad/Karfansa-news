@@ -1,5 +1,6 @@
 """Public advertising slides for the homepage carousel."""
 
+from django.db.models.fields.files import FieldFile
 from django.http import HttpRequest
 from ninja import Router
 
@@ -10,7 +11,7 @@ from apps.advertising.validators import safe_destination_url
 router = Router()
 
 
-def _media_url(field) -> str:
+def _media_url(field: FieldFile | None) -> str:
     """Return a same-origin media path so Vite/nginx proxies can serve uploads."""
     if not field:
         return ""

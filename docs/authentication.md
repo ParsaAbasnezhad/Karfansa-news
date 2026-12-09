@@ -55,6 +55,12 @@ five wrong attempts. Database row locks serialize consumption across workers;
 Redis counters limit requests by action, IP, identifier, and account. Public
 registration and recovery responses are generic to reduce account enumeration.
 
+The concurrent OTP-consumption regression test uses separate database
+transactions and is intentionally skipped when tests use SQLite: SQLite does
+not implement the PostgreSQL row-locking semantics being asserted. Run this
+test against PostgreSQL in an integration environment to verify that two
+workers cannot consume the same challenge.
+
 ## Deployment notes
 
 Serve the frontend and `/api/` on the same HTTPS origin through the existing

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import calendar
 import ipaddress
 import logging
@@ -5,11 +7,12 @@ import re
 import secrets
 import socket
 import time
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from types import SimpleNamespace
-from typing import Protocol, cast
+from typing import Protocol, TypedDict, cast
 from urllib.parse import urldefrag, urljoin, urlparse
 
 import feedparser
@@ -20,6 +23,8 @@ from django.core.cache.backends.locmem import LocMemCache
 from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 from redis.exceptions import RedisError
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.response import BaseHTTPResponse
 
 from apps.news.models import News, NewsFetchRun, NewsIntake, NewsSource, NewsTopic
 from apps.news.services.news_scorer import classify_content_with_reason
@@ -34,6 +39,34 @@ RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
 RSS_LOCK_TIMEOUT_SECONDS = 600
 RSS_POSTGRES_LOCK_ID = 740216001
 logger = logging.getLogger(__name__)
+
+
+class SourceCounts(TypedDict):
+    fetched: int
+    accepted: int
+    created: int
+    saved: int
+    rejected: int
+    skipped: int
+    duplicates: int
+    errors: int
+
+
+class FetchResult(TypedDict, total=False):
+    source: str
+    source_id: int | None
+    status: str
+    error: str
+    reason: str
+    run_id: int | None
+    fetched: int
+    accepted: int
+    created: int
+    saved: int
+    rejected: int
+    skipped: int
+    duplicates: int
+    errors: int
 
 
 class _CacheLock(Protocol):
@@ -86,19 +119,21 @@ def _release_cache_rss_lock(
 
 
 class _SummaryTextParser(HTMLParser):
-    def __init__(self):
+    parts: list[str]
+
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts = []
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         if data.strip():
             self.parts.append(data.strip())
 
-    def get_text(self):
+    def get_text(self) -> str:
         return " ".join(self.parts)
 
 
-def extract_summary(entry):
+def extract_summary(entry: Mapping[str, object]) -> str:
     """استخراج خلاصه متنی از فیلدهای مختلف RSS."""
     summary = entry.get("summary", "") or entry.get("description", "")
     if not isinstance(summary, str):
@@ -109,22 +144,22 @@ def extract_summary(entry):
     return parser.get_text()
 
 
-def extract_tags(entry):
+def extract_tags(entry: Mapping[str, object]) -> list[str]:
     """Extract RSS category and tag values as text."""
-    values = []
+    values: list[object] = []
     for field in ("tags", "category", "categories"):
         field_values = entry.get(field, [])
         if isinstance(field_values, (str, dict)):
             field_values = [field_values]
 
-        for value in field_values or []:
+        for value in cast(Iterable[object], field_values or []):
             if isinstance(value, dict):
                 values.extend((value.get("term", ""), value.get("label", "")))
             elif isinstance(value, str):
                 values.append(value)
 
-    tags = []
-    seen = set()
+    tags: list[str] = []
+    seen: set[str] = set()
     for value in values:
         if not isinstance(value, str):
             continue
@@ -135,7 +170,7 @@ def extract_tags(entry):
     return tags
 
 
-def validate_rss_url(url):
+def validate_rss_url(url: str) -> list[str]:
     """بررسی اولیه URL و جلوگیری از دسترسی به آدرس‌های خصوصی."""
 
     parsed = urlparse(url)
@@ -155,7 +190,7 @@ def validate_rss_url(url):
     except socket.gaierror as exc:
         raise requests.ConnectionError("RSS host could not be resolved.") from exc
 
-    vetted_addresses = []
+    vetted_addresses: list[str] = []
     for address in addresses:
         ip = ipaddress.ip_address(address[4][0])
 
@@ -170,26 +205,31 @@ def validate_rss_url(url):
     return vetted_addresses[:2]
 
 
-def _request_pinned_url(url, address):
+def _request_pinned_url(
+    url: str, address: str
+) -> tuple[HTTPConnectionPool | HTTPSConnectionPool, BaseHTTPResponse]:
     """Connect to a vetted address, but verify TLS against the original hostname."""
     parsed = urlparse(url)
     hostname = parsed.hostname
+    if hostname is None:
+        raise ValueError("Invalid RSS URL.")
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     ascii_hostname = hostname.encode("idna").decode("ascii")
     host_header = f"[{ascii_hostname}]" if ":" in ascii_hostname else ascii_hostname
     if port != (443 if parsed.scheme == "https" else 80):
         host_header = f"{host_header}:{port}"
 
-    pool_options = {"retries": False}
     if parsed.scheme == "https":
-        pool_options.update(
+        pool: HTTPConnectionPool | HTTPSConnectionPool = urllib3.HTTPSConnectionPool(
+            address,
+            port,
+            retries=False,
             cert_reqs="CERT_REQUIRED",
             assert_hostname=ascii_hostname,
             server_hostname=ascii_hostname,
         )
-        pool = urllib3.HTTPSConnectionPool(address, port, **pool_options)
     else:
-        pool = urllib3.HTTPConnectionPool(address, port, **pool_options)
+        pool = urllib3.HTTPConnectionPool(address, port, retries=False)
 
     path = parsed.path or "/"
     if parsed.query:
@@ -218,14 +258,14 @@ def _request_pinned_url(url, address):
         raise requests.ConnectionError("RSS network request failed") from exc
 
 
-def download_feed(url):
+def download_feed(url: str) -> bytes:
     """دریافت RSS با محدودیت حجم، زمان و تعداد Redirect."""
 
     current_url = url
 
     for _ in range(MAX_REDIRECTS + 1):
         addresses = validate_rss_url(current_url)
-        last_connection_error = None
+        last_connection_error: Exception | None = None
         for address in addresses:
             try:
                 pool, response = _request_pinned_url(current_url, address)
@@ -233,6 +273,8 @@ def download_feed(url):
             except (requests.ConnectionError, requests.Timeout) as exc:
                 last_connection_error = exc
         else:
+            if last_connection_error is None:
+                raise requests.ConnectionError("RSS host has no usable address.")
             raise last_connection_error
         try:
             if response.status in {301, 302, 303, 307, 308}:
@@ -265,7 +307,7 @@ def download_feed(url):
     raise ValueError("Too many redirects.")
 
 
-def download_feed_with_retry(url):
+def download_feed_with_retry(url: str) -> bytes:
     """Retry transient network and server errors with capped exponential backoff."""
     host = urlparse(url).hostname or "unknown"
     for attempt in range(1, MAX_NETWORK_ATTEMPTS + 1):
@@ -296,7 +338,7 @@ def download_feed_with_retry(url):
     raise RuntimeError("RSS request retry loop exited unexpectedly")
 
 
-def _safe_error_message(exc):
+def _safe_error_message(exc: Exception) -> str:
     """Build log/admin text without echoing request URLs, query strings, or credentials."""
     if isinstance(exc, requests.HTTPError):
         status = exc.response.status_code if exc.response is not None else "unknown"
@@ -312,7 +354,7 @@ def _safe_error_message(exc):
     return f"{type(exc).__name__} while processing feed"
 
 
-def _public_image_url(raw, base):
+def _public_image_url(raw: object, base: str) -> str:
     if not isinstance(raw, str):
         return ""
     absolute = urljoin(base, raw.strip()) if raw.strip() else ""
@@ -322,31 +364,31 @@ def _public_image_url(raw, base):
     return ""
 
 
-def extract_image(entry, base_url=""):
+def extract_image(entry: Mapping[str, object], base_url: str = "") -> str:
     """استخراج تصویر خبر از اطلاعات RSS."""
 
-    base = base_url or entry.get("link") or ""
-    candidates = []
+    base = cast(str, base_url or entry.get("link") or "")
+    candidates: list[object] = []
 
-    for item in entry.get("media_content", []) or []:
+    for item in cast(Iterable[object], entry.get("media_content", []) or []):
         if isinstance(item, dict):
             candidates.append(item.get("url", ""))
 
-    for item in entry.get("media_thumbnail", []) or []:
+    for item in cast(Iterable[object], entry.get("media_thumbnail", []) or []):
         if isinstance(item, dict):
             candidates.append(item.get("url", ""))
 
-    for enclosure in entry.get("enclosures", []) or []:
+    for enclosure in cast(Iterable[object], entry.get("enclosures", []) or []):
         if not isinstance(enclosure, dict):
             continue
         if str(enclosure.get("type", "")).startswith("image/"):
             candidates.append(enclosure.get("href", enclosure.get("url", "")))
 
-    for link in entry.get("links", []) or []:
+    for link in cast(Iterable[object], entry.get("links", []) or []):
         if isinstance(link, dict) and str(link.get("type", "")).startswith("image/"):
             candidates.append(link.get("href", ""))
 
-    html_chunks = [entry.get("summary") or "", entry.get("description") or ""]
+    html_chunks: list[object] = [entry.get("summary") or "", entry.get("description") or ""]
     content = entry.get("content")
     if isinstance(content, list):
         html_chunks.extend(block.get("value") or "" for block in content if isinstance(block, dict))
@@ -365,7 +407,7 @@ def extract_image(entry, base_url=""):
     return ""
 
 
-def extract_available_text(entry):
+def extract_available_text(entry: Mapping[str, object]) -> str:
     """متن در دسترس RSS؛ خلاصه یا بدنه، بدون HTML و با سقف طول."""
     summary = extract_summary(entry)
     extra = ""
@@ -383,20 +425,20 @@ def extract_available_text(entry):
     return text[:4000]
 
 
-def extract_published_date(entry):
+def extract_published_date(entry: Mapping[str, object]) -> datetime | None:
     """تبدیل تاریخ انتشار RSS به datetime آگاه از منطقه زمانی."""
 
     parsed_date = entry.get("published_parsed") or entry.get("updated_parsed")
 
     if parsed_date:
-        timestamp = calendar.timegm(parsed_date)
+        timestamp = calendar.timegm(cast(tuple[int, ...], parsed_date))
         return datetime.fromtimestamp(timestamp, tz=UTC)
 
     raw_date = entry.get("published") or entry.get("updated")
 
     if raw_date:
         try:
-            result = parsedate_to_datetime(raw_date)
+            result = parsedate_to_datetime(cast(str, raw_date))
 
             if result.tzinfo is None:
                 result = result.replace(tzinfo=UTC)
@@ -408,14 +450,14 @@ def extract_published_date(entry):
     return None
 
 
-def _guid(entry):
+def _guid(entry: Mapping[str, object]) -> str:
     raw = entry.get("id") or entry.get("guid") or ""
     if not isinstance(raw, str):
         raw = str(raw)
     return raw.strip()[:1000]
 
 
-def _entry_link(raw_link, feed_url):
+def _entry_link(raw_link: object, feed_url: str) -> str:
     """Resolve feed-relative links and discard fragments before deduplication."""
     if not isinstance(raw_link, str) or not raw_link.strip():
         return ""
@@ -426,7 +468,7 @@ def _entry_link(raw_link, feed_url):
     return link
 
 
-def _already_reviewed(source, link, guid):
+def _already_reviewed(source: NewsSource, link: str, guid: str) -> bool:
     if News.objects.filter(original_url=link).exists():
         return True
     if NewsIntake.objects.filter(original_url=link).exists():
@@ -438,7 +480,16 @@ def _already_reviewed(source, link, guid):
     return NewsIntake.objects.filter(source=source, guid=guid).exists()
 
 
-def _remember_decision(source, link, guid, title, status, score, topic_name, reason):
+def _remember_decision(
+    source: NewsSource,
+    link: str,
+    guid: str,
+    title: str,
+    status: str,
+    score: int,
+    topic_name: str,
+    reason: str,
+) -> None:
     NewsIntake.objects.update_or_create(
         original_url=link[:1000],
         defaults={
@@ -453,7 +504,7 @@ def _remember_decision(source, link, guid, title, status, score, topic_name, rea
     )
 
 
-def fetch_source(source):
+def fetch_source(source: NewsSource) -> SourceCounts:
     """دریافت، فیلتر و ذخیره خبرهای مرتبط یک منبع RSS."""
 
     source.last_attempt_at = timezone.now()
@@ -476,7 +527,7 @@ def fetch_source(source):
     for entry_index, entry in enumerate(parsed_feed.entries, start=1):
         try:
             link = _entry_link(entry.get("link", ""), source.rss_url)
-            title = entry.get("title", "").strip()
+            title = cast(str, entry.get("title", "")).strip()
             if not link or not title or len(link) > 1000:
                 error_count += 1
                 last_error = "RSS item is missing a valid HTTP(S) link or title"
@@ -610,7 +661,7 @@ def fetch_source(source):
     }
 
 
-def fetch_all_sources():
+def fetch_all_sources() -> list[FetchResult]:
     """دریافت خبر از تمام منابع فعال. خطای یک منبع بقیه را متوقف نمی‌کند."""
 
     run = NewsFetchRun.objects.create()
@@ -651,13 +702,14 @@ def fetch_all_sources():
             }
         ]
 
-    results = []
+    results: list[FetchResult] = []
     try:
         sources = list(NewsSource.objects.filter(is_active=True).order_by("pk"))
         run.sources_checked = len(sources)
         run.save(update_fields=["sources_checked"])
 
         for source in sources:
+            count: SourceCounts
             try:
                 count = fetch_source(source)
             except DatabaseError:
@@ -701,7 +753,7 @@ def fetch_all_sources():
                     "duplicates": 0,
                     "errors": 1,
                 }
-                result = {
+                result: FetchResult = {
                     "source": source.name,
                     "source_id": source.pk,
                     "status": "failed",

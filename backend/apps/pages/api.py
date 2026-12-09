@@ -1,5 +1,6 @@
 """Public CMS pages for About and Contact."""
 
+from django.db.models.fields.files import FieldFile
 from django.http import HttpRequest
 from ninja import Router
 
@@ -17,7 +18,7 @@ from apps.pages.schemas import (
 router = Router()
 
 
-def _media_url(field) -> str:
+def _media_url(field: FieldFile | None) -> str:
     """Return a same-origin media path so Vite/nginx proxies can serve uploads."""
     if not field:
         return ""

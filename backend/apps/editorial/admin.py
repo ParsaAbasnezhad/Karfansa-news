@@ -1,26 +1,62 @@
 """Editorial workflow for staff writers and publishing editors."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
-from django.urls import path, reverse
+from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from django.utils.safestring import SafeString
+
+from apps.users.models import User
 
 from .models import EditorialArticle, EditorialCategory, EditorialImage, EditorialTag
 from .sanitizer import sanitize_article_html
 
 PUBLISH_PERMISSION = "editorial.publish_editorialarticle"
 
+if TYPE_CHECKING:
+    from django.contrib.admin.options import ActionLocation
+
+    type EditorialArticleFormClass = type[forms.ModelForm[EditorialArticle]]
+
+    class EditorialImageInlineBase(admin.TabularInline[EditorialImage, EditorialArticle]): ...
+
+    class EditorialCategoryAdminBase(admin.ModelAdmin[EditorialCategory]): ...
+
+    class EditorialTagAdminBase(admin.ModelAdmin[EditorialTag]): ...
+
+    class EditorialArticleAdminBase(admin.ModelAdmin[EditorialArticle]): ...
+
+    class EditorialArticleFormBase(forms.ModelForm[EditorialArticle]): ...
+else:
+    EditorialArticleFormClass = type
+    EditorialImageInlineBase = admin.TabularInline
+    EditorialCategoryAdminBase = admin.ModelAdmin
+    EditorialTagAdminBase = admin.ModelAdmin
+    EditorialArticleAdminBase = admin.ModelAdmin
+    EditorialArticleFormBase = forms.ModelForm
+
 
 class RichTextWidget(forms.Textarea):
-    def __init__(self, attrs=None) -> None:
+    def __init__(self, attrs: dict[str, str] | None = None) -> None:
         super().__init__({"data-editorial-richtext": "true", "rows": 18, **(attrs or {})})
 
-    def render(self, name, value, attrs=None, renderer=None):
+    def render(
+        self,
+        name: str,
+        value: str | None,
+        attrs: dict[str, str] | None = None,
+        renderer: Any = None,
+    ) -> SafeString:
         return super().render(name, sanitize_article_html(value or ""), attrs, renderer)
 
     class Media:
@@ -28,7 +64,7 @@ class RichTextWidget(forms.Textarea):
         css = {"all": ("editorial/editor.css",)}
 
 
-class EditorialArticleForm(forms.ModelForm):
+class EditorialArticleForm(EditorialArticleFormBase):
     class Meta:
         model = EditorialArticle
         fields = (
@@ -85,7 +121,7 @@ def _seo_snippet_preview(
     )
 
 
-class EditorialImageInline(admin.TabularInline):
+class EditorialImageInline(EditorialImageInlineBase):
     model = EditorialImage
     extra = 0
     fields = ("image", "alt_text", "caption", "position", "thumbnail")
@@ -101,7 +137,7 @@ class EditorialImageInline(admin.TabularInline):
 
 
 @admin.register(EditorialCategory)
-class EditorialCategoryAdmin(admin.ModelAdmin):
+class EditorialCategoryAdmin(EditorialCategoryAdminBase):
     list_display = ("name", "slug", "position", "is_active", "seo_noindex")
     list_filter = ("is_active", "seo_noindex")
     list_editable = ("position", "is_active")
@@ -135,13 +171,17 @@ class EditorialCategoryAdmin(admin.ModelAdmin):
 
 
 @admin.register(EditorialTag)
-class EditorialTagAdmin(admin.ModelAdmin):
+class EditorialTagAdmin(EditorialTagAdminBase):
     list_display = ("name", "slug")
     search_fields = ("name", "slug")
 
 
 @admin.action(description="ارسال خبرهای انتخاب‌شده برای بررسی")
-def submit_for_review(modeladmin, request, queryset) -> None:
+def submit_for_review(
+    modeladmin: admin.ModelAdmin[EditorialArticle],
+    request: HttpRequest,
+    queryset: QuerySet[EditorialArticle],
+) -> None:
     count = queryset.filter(status=EditorialArticle.Status.DRAFT).update(
         status=EditorialArticle.Status.PENDING_REVIEW, updated_at=timezone.now()
     )
@@ -149,7 +189,11 @@ def submit_for_review(modeladmin, request, queryset) -> None:
 
 
 @admin.action(description="انتشار خبرهای انتخاب‌شده")
-def publish_articles(modeladmin, request, queryset) -> None:
+def publish_articles(
+    modeladmin: admin.ModelAdmin[EditorialArticle],
+    request: HttpRequest,
+    queryset: QuerySet[EditorialArticle],
+) -> None:
     if not request.user.has_perm(PUBLISH_PERMISSION):
         raise PermissionDenied
     count = 0
@@ -165,7 +209,11 @@ def publish_articles(modeladmin, request, queryset) -> None:
 
 
 @admin.action(description="بایگانی خبرهای انتخاب‌شده")
-def archive_articles(modeladmin, request, queryset) -> None:
+def archive_articles(
+    modeladmin: admin.ModelAdmin[EditorialArticle],
+    request: HttpRequest,
+    queryset: QuerySet[EditorialArticle],
+) -> None:
     if not request.user.has_perm(PUBLISH_PERMISSION):
         raise PermissionDenied
     count = queryset.update(status=EditorialArticle.Status.ARCHIVED, updated_at=timezone.now())
@@ -177,7 +225,11 @@ def archive_articles(modeladmin, request, queryset) -> None:
 
 
 @admin.action(description="ویژه‌کردن خبرهای انتخاب‌شده")
-def feature_articles(modeladmin, request, queryset) -> None:
+def feature_articles(
+    modeladmin: admin.ModelAdmin[EditorialArticle],
+    request: HttpRequest,
+    queryset: QuerySet[EditorialArticle],
+) -> None:
     if not request.user.has_perm(PUBLISH_PERMISSION):
         raise PermissionDenied
     count = queryset.update(is_featured=True, updated_at=timezone.now())
@@ -185,7 +237,11 @@ def feature_articles(modeladmin, request, queryset) -> None:
 
 
 @admin.action(description="سنجاق‌کردن خبرهای انتخاب‌شده")
-def pin_articles(modeladmin, request, queryset) -> None:
+def pin_articles(
+    modeladmin: admin.ModelAdmin[EditorialArticle],
+    request: HttpRequest,
+    queryset: QuerySet[EditorialArticle],
+) -> None:
     if not request.user.has_perm(PUBLISH_PERMISSION):
         raise PermissionDenied
     count = queryset.update(is_pinned=True, updated_at=timezone.now())
@@ -193,7 +249,7 @@ def pin_articles(modeladmin, request, queryset) -> None:
 
 
 @admin.register(EditorialArticle)
-class EditorialArticleAdmin(admin.ModelAdmin):
+class EditorialArticleAdmin(EditorialArticleAdminBase):
     form = EditorialArticleForm
     inlines = (EditorialImageInline,)
     list_display = (
@@ -293,7 +349,9 @@ class EditorialArticleAdmin(admin.ModelAdmin):
     def seo_snippet_preview(self, obj: EditorialArticle | None) -> str:
         return _seo_snippet_preview(obj)
 
-    def has_change_permission(self, request, obj=None):
+    def has_change_permission(
+        self, request: HttpRequest, obj: EditorialArticle | None = None
+    ) -> bool:
         if (
             obj is not None
             and obj.status
@@ -306,7 +364,7 @@ class EditorialArticleAdmin(admin.ModelAdmin):
             return False
         return super().has_change_permission(request, obj)
 
-    def get_urls(self):
+    def get_urls(self) -> list[URLPattern]:
         custom = [
             path(
                 "<path:object_id>/preview/",
@@ -335,26 +393,40 @@ class EditorialArticleAdmin(admin.ModelAdmin):
             },
         )
 
-    def get_form(self, request, obj=None, **kwargs):
-        base_form = super().get_form(request, obj, **kwargs)
+    def get_form(
+        self,
+        request: HttpRequest,
+        obj: EditorialArticle | None = None,
+        change: bool = False,
+        **kwargs: Any,
+    ) -> type[forms.ModelForm[EditorialArticle]]:
+        base_form = super().get_form(request, obj, change, **kwargs)
         can_publish = request.user.has_perm(PUBLISH_PERMISSION)
         initial_status = obj.status if obj else EditorialArticle.Status.DRAFT
 
-        class PermissionCheckedForm(base_form):
-            def clean_status(self):
-                status = self.cleaned_data["status"]
-                protected = {EditorialArticle.Status.PUBLISHED, EditorialArticle.Status.ARCHIVED}
-                if (
-                    not can_publish
-                    and status != initial_status
-                    and (status in protected or initial_status in protected)
-                ):
-                    raise ValidationError("برای انتشار یا بایگانی خبر مجوز لازم است.")
-                return status
+        def clean_status(form: forms.ModelForm[EditorialArticle]) -> str:
+            status = cast(str, form.cleaned_data["status"])
+            protected = {EditorialArticle.Status.PUBLISHED, EditorialArticle.Status.ARCHIVED}
+            if (
+                not can_publish
+                and status != initial_status
+                and (status in protected or initial_status in protected)
+            ):
+                raise ValidationError("برای انتشار یا بایگانی خبر مجوز لازم است.")
+            return status
 
-        return PermissionCheckedForm
+        return cast(
+            EditorialArticleFormClass,
+            type("PermissionCheckedForm", (base_form,), {"clean_status": clean_status}),
+        )
 
-    def save_model(self, request, obj, form, change):
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: EditorialArticle,
+        form: forms.ModelForm[EditorialArticle],
+        change: bool,
+    ) -> None:
         old_status = (
             EditorialArticle.objects.filter(pk=obj.pk).values_list("status", flat=True).first()
             if change
@@ -368,22 +440,36 @@ class EditorialArticleAdmin(admin.ModelAdmin):
         ):
             raise PermissionDenied
         if obj.author_id is None:
+            if not isinstance(request.user, User):
+                raise PermissionDenied
             obj.author = request.user
         if (
             request.user.has_perm(PUBLISH_PERMISSION)
             and obj.status == EditorialArticle.Status.PUBLISHED
         ):
+            if not isinstance(request.user, User):
+                raise PermissionDenied
             obj.editor = request.user
         super().save_model(request, obj, form, change)
 
-    def get_readonly_fields(self, request, obj=None):
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: EditorialArticle | None = None
+    ) -> list[str]:
         fields = list(super().get_readonly_fields(request, obj))
         if not request.user.has_perm(PUBLISH_PERMISSION):
             fields.extend(("is_featured", "is_breaking", "is_pinned", "priority", "published_at"))
         return fields
 
-    def get_actions(self, request):
-        actions = super().get_actions(request)
+    def get_actions(
+        self,
+        request: HttpRequest,
+        action_location: ActionLocation | None = None,
+    ) -> dict[str, admin.Action | None]:
+        actions = (
+            super().get_actions(request)
+            if action_location is None
+            else super().get_actions(request, action_location)
+        )
         if not request.user.has_perm(PUBLISH_PERMISSION):
             for name in (
                 "publish_articles",

@@ -1,5 +1,8 @@
 """Read queries for editorial news."""
 
+from datetime import datetime
+from typing import cast
+
 from django.db.models import Case, IntegerField, Max, Q, QuerySet, Value, When
 from django.db.models.functions import Coalesce
 
@@ -18,24 +21,20 @@ def list_rss_news(
 
     Only approved, published items in active topics are publicly visible.
     """
-    news = (
-        News.objects.filter(
-            topic__isnull=False,
-            topic__is_active=True,
-            score__gt=0,
-            is_published=True,
-            is_archived=False,
-        )
-        .select_related("source", "topic")
-        .annotate(_sort_date=Coalesce("published_at", "fetched_at"))
-    )
+    news = News.objects.filter(
+        topic__isnull=False,
+        topic__is_active=True,
+        score__gt=0,
+        is_published=True,
+        is_archived=False,
+    ).select_related("source", "topic")
     if topic:
         news = news.filter(topic__name=topic)
     if query:
         news = news.filter(Q(title__icontains=query) | Q(summary__icontains=query))
     if ordering == "published_at":
-        return news.order_by("_sort_date", "id")
-    return news.order_by("-_sort_date", "-id")
+        return news.order_by(Coalesce("published_at", "fetched_at"), "id")
+    return news.order_by(Coalesce("published_at", "fetched_at").desc(), "-id")
 
 
 def list_active_topics() -> QuerySet[NewsTopic]:
@@ -57,7 +56,13 @@ def list_headline_news() -> QuerySet[News]:
                 output_field=IntegerField(),
             ),
         )
-        .order_by("_pin_rank", "-score", "_source_rank", "-_sort_date", "-id")
+        .order_by(
+            "_pin_rank",
+            "-score",
+            "_source_rank",
+            Coalesce("published_at", "fetched_at").desc(),
+            "-id",
+        )
     )
 
 
@@ -68,14 +73,14 @@ def list_highlight_news(*, exclude_id: int | None = None, limit: int = 3) -> Que
     return news[:limit]
 
 
-def latest_refresh_at():
+def latest_refresh_at() -> datetime | None:
     """Latest successful source fetch, or the newest stored public item."""
     stamp = NewsSource.objects.filter(is_active=True).aggregate(
         value=Max("last_fetched_at"),
     )["value"]
     if stamp is not None:
-        return stamp
-    return list_rss_news().aggregate(value=Max("fetched_at"))["value"]
+        return cast(datetime, stamp)
+    return cast(datetime | None, list_rss_news().aggregate(value=Max("fetched_at"))["value"])
 
 
 def list_pinned_news(*, limit: int = 4) -> QuerySet[News]:

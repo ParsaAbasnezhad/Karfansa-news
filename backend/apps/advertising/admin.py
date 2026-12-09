@@ -1,23 +1,43 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest
 from django.utils.html import format_html
 
 from apps.advertising.models import AdvertisementSlide
 
+if TYPE_CHECKING:
+
+    class AdvertisementSlideAdminBase(admin.ModelAdmin[AdvertisementSlide]): ...
+else:
+    AdvertisementSlideAdminBase = admin.ModelAdmin
+
 
 @admin.action(description="فعال‌کردن اسلایدهای انتخاب‌شده")
-def activate_slides(modeladmin, request, queryset):
+def activate_slides(
+    modeladmin: admin.ModelAdmin[AdvertisementSlide],
+    request: HttpRequest,
+    queryset: QuerySet[AdvertisementSlide],
+) -> None:
     updated = queryset.update(is_active=True)
     modeladmin.message_user(request, f"{updated} اسلاید فعال شد.", messages.SUCCESS)
 
 
 @admin.action(description="غیرفعال‌کردن اسلایدهای انتخاب‌شده")
-def deactivate_slides(modeladmin, request, queryset):
+def deactivate_slides(
+    modeladmin: admin.ModelAdmin[AdvertisementSlide],
+    request: HttpRequest,
+    queryset: QuerySet[AdvertisementSlide],
+) -> None:
     updated = queryset.update(is_active=False)
     modeladmin.message_user(request, f"{updated} اسلاید غیرفعال شد.", messages.SUCCESS)
 
 
 @admin.register(AdvertisementSlide)
-class AdvertisementSlideAdmin(admin.ModelAdmin):
+class AdvertisementSlideAdmin(AdvertisementSlideAdminBase):
     list_display = (
         "title",
         "sort_order",
@@ -76,7 +96,7 @@ class AdvertisementSlideAdmin(admin.ModelAdmin):
     )
 
     @admin.display(description="پیش‌نمایش دسکتاپ")
-    def desktop_preview(self, obj: AdvertisementSlide):
+    def desktop_preview(self, obj: AdvertisementSlide) -> str:
         if not obj.pk or not obj.image_desktop:
             return "—"
         return format_html(
@@ -86,7 +106,7 @@ class AdvertisementSlideAdmin(admin.ModelAdmin):
         )
 
     @admin.display(description="پیش‌نمایش موبایل")
-    def mobile_preview(self, obj: AdvertisementSlide):
+    def mobile_preview(self, obj: AdvertisementSlide) -> str:
         image = obj.image_mobile or obj.image_desktop
         if not obj.pk or not image:
             return "—"
