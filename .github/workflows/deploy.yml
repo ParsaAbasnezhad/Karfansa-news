@@ -1,0 +1,117 @@
+
+name: Karfansa Plus CD
+
+on:
+  workflow_run:
+    workflows: ["Karfansa Plus CI"]
+    types: [completed]
+    branches: [main]
+
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: karfansa-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  connection-check:
+    name: Production Connection Check
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify production SSH connection
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+
+          SSH_DIR="$(mktemp -d)"
+          trap 'rm -rf -- "$SSH_DIR"' EXIT
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$SSH_DIR/deploy_key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+
+          chmod 600 "$SSH_DIR/deploy_key"
+          chmod 600 "$SSH_DIR/known_hosts"
+
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+
+          ssh -T \
+            -i "$SSH_DIR/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=20 \
+            "$SSH_USER@$SSH_HOST" status
+
+  deploy:
+    name: Deploy to Production
+
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Secure production deployment
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+
+        run: |
+          set -Eeuo pipefail
+          umask 077
+
+          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "Invalid deployment SHA."
+            exit 1
+          }
+
+          SSH_DIR="$(mktemp -d)"
+          trap 'rm -rf -- "$SSH_DIR"' EXIT
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$SSH_DIR/deploy_key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+
+          chmod 600 "$SSH_DIR/deploy_key"
+          chmod 600 "$SSH_DIR/known_hosts"
+
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+
+          echo "Deploying verified commit: $DEPLOY_SHA"
+
+          ssh -T \
+            -i "$SSH_DIR/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=6 \
+            "$SSH_USER@$SSH_HOST" "deploy $DEPLOY_SHA"
+
+          echo "Production deployment completed successfully."
