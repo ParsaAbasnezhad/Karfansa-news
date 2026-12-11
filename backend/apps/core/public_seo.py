@@ -329,18 +329,25 @@ def public_page(request: HttpRequest, **kwargs: Any) -> HttpResponse:
         )
         social_image = catalog_selectors.media_url(image_field) if image_field else ""
         canonical = seo.canonical_url if seo and seo.canonical_url else site_url("/catalog")
-        graph: list[dict[str, Any]] = []
-        if available:
+        catalog_graph: list[dict[str, Any]] = []
+        organization_name = (
+            company.official_name
+            if company is not None
+            else platform.name
+            if platform is not None
+            else None
+        )
+        if organization_name is not None:
             organization: dict[str, Any] = {
                 "@type": "Organization",
-                "name": company.official_name if company else platform.name,
+                "name": organization_name,
                 "url": canonical,
             }
             if company and company.logo:
                 logo_url = catalog_selectors.media_url(company.logo)
                 if logo_url:
                     organization["logo"] = site_url(logo_url)
-            graph = [
+            catalog_graph = [
                 organization,
                 {
                     "@type": "WebPage",
@@ -357,7 +364,7 @@ def public_page(request: HttpRequest, **kwargs: Any) -> HttpResponse:
                 description=description,
                 canonical=canonical,
                 page_type="catalog",
-                graph=graph,
+                graph=catalog_graph,
                 image=site_url(social_image) if social_image else "",
                 noindex=robots_noindex,
                 social_description=seo.social_description if seo else "",

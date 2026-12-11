@@ -211,7 +211,7 @@ def catalog_media_file(request: HttpRequest, token: str) -> HttpResponse | FileR
     if media_file.name.lower().endswith(".pdf"):
         if not preview or not isinstance(item, CatalogMedia) or item.kind != CatalogMedia.Kind.PDF:
             raise AppError("رسانه در دسترس نیست.")
-        response = FileResponse(
+        response: HttpResponse | FileResponse = FileResponse(
             media_file.open("rb"),
             as_attachment=True,
             filename="catalog-preview.pdf",
