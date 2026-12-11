@@ -109,6 +109,11 @@ class MessageOut(Schema):
     message: str
 
 
+class AuthCapabilitiesOut(Schema):
+    sms_available: bool
+    email_available: bool
+
+
 class ChallengeOut(MessageOut):
     challenge_id: str
 

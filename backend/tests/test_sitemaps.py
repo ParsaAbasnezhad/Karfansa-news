@@ -13,6 +13,7 @@ from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
+from apps.catalog.models import CatalogSEO, CompanyProfile
 from apps.editorial.models import EditorialArticle, EditorialCategory
 from apps.news.admin import archive_news
 from apps.news.models import News, NewsSource, NewsTopic
@@ -215,6 +216,29 @@ def test_news_listing_enters_and_leaves_sitemap_with_public_rss(client: Client) 
     model_admin = SimpleNamespace(message_user=lambda *args: None)
     archive_news(model_admin, None, News.objects.filter(pk=item.pk))
     assert "https://karfansa.news.ir/news" not in _locations(client.get("/sitemap.xml"))
+
+
+@pytest.mark.django_db
+def test_catalog_enters_sitemap_only_after_publication_and_indexing(client: Client) -> None:
+    cache.clear()
+    catalog_url = "https://karfansa.news.ir/catalog"
+    assert catalog_url not in _locations(client.get("/sitemap.xml"))
+    CompanyProfile.objects.create(
+        official_name="کارفنسا",
+        short_intro="معرفی",
+        description="شرح",
+        slogan="شعار",
+        mission="مأموریت",
+        vision="چشم‌انداز",
+        is_published=True,
+    )
+    assert catalog_url in _locations(client.get("/sitemap.xml"))
+    seo = CatalogSEO.objects.create(robots=CatalogSEO.Robots.NOINDEX)
+    assert catalog_url not in _locations(client.get("/sitemap.xml"))
+    seo.robots = CatalogSEO.Robots.INDEX
+    seo.canonical_url = "https://example.com/karfansa"
+    seo.save()
+    assert catalog_url not in _locations(client.get("/sitemap.xml"))
 
 
 def test_robots_points_to_both_canonical_sitemaps(client: Client) -> None:

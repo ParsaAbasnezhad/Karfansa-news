@@ -51,6 +51,7 @@ def test_verify_lookup_posts_token_and_template(monkeypatch: pytest.MonkeyPatch)
 @override_settings(
     KAVENEGAR_API_KEY="test-api-key",
     KAVENEGAR_VERIFY_TEMPLATE="karfansaotp",
+    SMS_BACKEND="provider",
     SMS_PROVIDER_CLASS="apps.users.providers.kavenegar.KavenegarSmsProvider",
 )
 def test_send_otp_uses_verify_lookup_path(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,6 +104,7 @@ def test_provider_rejection_is_not_acceptance(monkeypatch: pytest.MonkeyPatch) -
 
 @override_settings(
     DEBUG=False,
+    SMS_BACKEND="provider",
     SMS_PROVIDER_CLASS="apps.users.providers.kavenegar.KavenegarSmsProvider",
     KAVENEGAR_API_KEY="test-api-key",
     KAVENEGAR_VERIFY_TEMPLATE="",

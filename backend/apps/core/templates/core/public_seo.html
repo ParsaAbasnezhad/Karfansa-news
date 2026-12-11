@@ -11,14 +11,14 @@
     <link rel="icon" href="{{ logo_url }}" type="image/svg+xml" />
     <meta property="og:type" content="{% if page_type == 'article' %}article{% else %}website{% endif %}" />
     <meta property="og:locale" content="fa_IR" />
-    <meta property="og:site_name" content="کارفنسا نیوز" />
+    <meta property="og:site_name" content="{% if page_type == 'catalog' %}{% if catalog_company %}{{ catalog_company.official_name }}{% elif catalog_platform %}{{ catalog_platform.name }}{% else %}کارفنسا{% endif %}{% else %}کارفنسا نیوز{% endif %}" />
     <meta property="og:title" content="{{ title }}" />
-    <meta property="og:description" content="{{ description }}" />
+    <meta property="og:description" content="{{ social_description }}" />
     <meta property="og:url" content="{{ canonical }}" />
     {% if image %}<meta property="og:image" content="{{ image }}" />{% endif %}
     <meta name="twitter:card" content="{% if image %}summary_large_image{% else %}summary{% endif %}" />
     <meta name="twitter:title" content="{{ title }}" />
-    <meta name="twitter:description" content="{{ description }}" />
+    <meta name="twitter:description" content="{{ social_description }}" />
     {% if image %}<meta name="twitter:image" content="{{ image }}" />{% endif %}
     {% if article %}
     <meta property="article:published_time" content="{{ article.published_at.isoformat }}" />
@@ -36,22 +36,30 @@
       .seo-card {border-bottom:1px solid #dce5e9;padding:.85rem 0;max-width:100%}.seo-card h3 {margin:.1rem 0;font-size:1.1rem}
       .seo-card time,.seo-card small {color:#526675}.seo-article-image {display:block;max-width:100%;height:auto;margin:1rem auto}
       .seo-body img {max-width:100%;height:auto}.seo-footer {border-top:1px solid #dce5e9;margin-top:2rem;padding-top:1rem}
+      .seo-catalog {max-width:1120px;margin:0 auto;padding:clamp(16px,3vw,36px);color:#111827;font:15px/1.9 Tahoma,Arial,sans-serif}
+      .seo-catalog h1 {font-size:clamp(24px,3vw,34px);line-height:1.4}.seo-catalog h2 {font-size:clamp(19px,2vw,25px)}
+      .seo-catalog section {border-top:1px solid #dfe6f0;padding-top:20px;margin-top:30px}
+      .seo-catalog-intro {border:1px solid #dfe6f0;border-radius:18px;padding:clamp(20px,3vw,34px);background:#eaf1ff}
+      .seo-catalog-intro img {width:52px;height:52px;object-fit:contain}.seo-catalog p {white-space:pre-line}
     </style>
     {% if app_script %}<script type="module" src="/assets/app.js"></script>{% endif %}
   </head>
   <body>
     <div id="root">
-      <main class="seo-initial">
+      <main class="{% if page_type == 'catalog' %}seo-catalog{% else %}seo-initial{% endif %}">
+        {% if page_type != 'catalog' %}
         <nav class="seo-nav" aria-label="ناوبری اصلی">
           <a class="seo-brand" href="/"><img src="{{ logo_url }}" width="70" height="45" alt="کارفنسا نیوز" /> کارفنسا نیوز</a>
           <a href="/news">آخرین اخبار</a>
           <a href="/editorial">تحلیل و گزارش</a>
           <a href="/about">درباره ما</a>
           <a href="/contact">تماس با ما</a>
+          <a href="/catalog">کاتالوگ کارفنسا</a>
         </nav>
         {% if categories %}<nav class="seo-nav" aria-label="دسته‌های تحریریه">
           {% for category in categories %}<a href="/editorial/category/{{ category.slug|urlencode }}">{{ category.name }}</a>{% endfor %}
         </nav>{% endif %}
+        {% endif %}
 
         {% if page_type == 'home' %}
           <h1>کارفنسا نیوز</h1><p>{{ description }}</p>
@@ -97,8 +105,46 @@
           {% if contact.phone %}<p>تلفن: {{ contact.phone }}</p>{% endif %}
           {% if contact.office_address %}<p>نشانی: {{ contact.office_address }}</p>{% endif %}
           <p>{{ contact.support_text }}</p>
+        {% elif page_type == 'catalog' %}
+          <div class="seo-catalog-intro">
+            <img src="{{ logo_url }}" alt="" width="52" height="52" />
+          {% if catalog_available %}
+            {% if catalog_company %}
+              <h1>{{ catalog_company.official_name }}</h1>
+              <p>{{ catalog_company.short_intro }}</p>
+              {% if catalog_company.description %}<section><h2>درباره کارفنسا</h2><p>{{ catalog_company.description }}</p></section>{% endif %}
+              {% if catalog_company.mission %}<section><h2>مأموریت</h2><p>{{ catalog_company.mission }}</p></section>{% endif %}
+              {% if catalog_company.vision %}<section><h2>چشم‌انداز</h2><p>{{ catalog_company.vision }}</p></section>{% endif %}
+              {% if catalog_company.email %}<p>رایانامه: <a href="mailto:{{ catalog_company.email }}">{{ catalog_company.email }}</a></p>{% endif %}
+              {% if catalog_company.phone_numbers %}<p>{{ catalog_company.phone_numbers }}</p>{% endif %}
+            {% elif catalog_platform %}
+              <h1>{{ catalog_platform.name }}</h1><p>{{ catalog_platform.introduction }}</p>
+            {% endif %}
+          </div>
+            {% if catalog_platform %}
+              <section><h2>{{ catalog_platform.name }}</h2><p>{{ catalog_platform.description }}</p><a href="{{ catalog_platform.platform_url }}" rel="noopener noreferrer">مشاهده پلتفرم</a></section>
+            {% endif %}
+            {% if catalog_services %}<section><h2>خدمات و امکانات</h2>
+              {% for item in catalog_services %}<article class="seo-card"><h3>{{ item.title }}</h3><p>{{ item.short_description }}</p></article>{% endfor %}
+            </section>{% endif %}
+            {% if catalog_audiences %}<section><h2>مخاطبان هدف</h2>
+              {% for item in catalog_audiences %}<article class="seo-card"><h3>{{ item.title }}</h3><p>{{ item.description }}</p></article>{% endfor %}
+            </section>{% endif %}
+            {% for item in catalog_sections %}
+              {% if item.section_type != 'hero' and item.section_type != 'services' and item.section_type != 'platform' %}
+                <section><h2>{{ item.title }}</h2><p>{{ item.body }}</p></section>
+              {% endif %}
+            {% endfor %}
+            <section><h2>نسخه دیجیتال</h2><img src="/api/v1/catalog/qr/?v=karfansaplus" alt="کد QR کاتالوگ کارفنسا" width="110" height="110" /></section>
+          {% else %}
+            <h1>کاتالوگ کارفنسا</h1>
+            <p>اطلاعات این کاتالوگ پس از تأیید و انتشار در دسترس خواهد بود.</p>
+          </div>
+          {% endif %}
         {% endif %}
+        {% if page_type != 'catalog' %}
         <footer class="seo-footer"><a href="/about">درباره کارفنسا نیوز</a> · <a href="/contact">تماس با تحریریه</a></footer>
+        {% endif %}
       </main>
     </div>
   </body>

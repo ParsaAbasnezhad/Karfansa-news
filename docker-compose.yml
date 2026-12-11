@@ -12,7 +12,7 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     CELERY_BROKER_URL: redis://redis:6379/0
     CELERY_RESULT_BACKEND: redis://redis:6379/0
-    SMS_BACKEND: ${SMS_BACKEND:-console}
+    SMS_BACKEND: ${SMS_BACKEND:-disabled}
   volumes:
     - ./backend:/app
     - media_data:/app/media

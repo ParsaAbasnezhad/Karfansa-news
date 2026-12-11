@@ -13,7 +13,8 @@ import {
 } from "@/features/auth/components";
 import { useResetToken } from "@/features/auth/reset-token-context";
 import { sessionKey } from "@/features/auth/session";
-import { normalizeIdentifier, validatePasswordPair } from "@/features/auth/validation";
+import { normalizeIdentifier, validMobile, validatePasswordPair } from "@/features/auth/validation";
+import { SMS_UNAVAILABLE_MESSAGE, useAuthCapabilities } from "@/features/auth/useAuthCapabilities";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export function ForgotPasswordPage() {
@@ -22,6 +23,8 @@ export function ForgotPasswordPage() {
   const { setToken } = useResetToken();
   const [identifier, setIdentifier] = useState("");
   const [validationError, setValidationError] = useState("");
+  const capabilities = useAuthCapabilities();
+  const smsAvailable = capabilities.data?.sms_available === true;
   const request = useMutation({
     mutationFn: () => authApi.forgotPassword(normalizeIdentifier(identifier)),
     onSuccess: ({ challenge_id }) => {
@@ -38,6 +41,10 @@ export function ForgotPasswordPage() {
       setValidationError("ایمیل یا شماره موبایل را وارد کنید.");
       return;
     }
+    if (validMobile(identifier) && !smsAvailable) {
+      setValidationError(SMS_UNAVAILABLE_MESSAGE);
+      return;
+    }
     setValidationError("");
     request.mutate();
   };
@@ -49,7 +56,7 @@ export function ForgotPasswordPage() {
     >
       <form className="auth-form" onSubmit={submit} noValidate>
         <AuthField
-          label="ایمیل یا شماره موبایل"
+          label={smsAvailable ? "ایمیل یا شماره موبایل" : "ایمیل"}
           name="identifier"
           autoComplete="username"
           value={identifier}

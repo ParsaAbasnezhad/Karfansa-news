@@ -21,7 +21,7 @@ from apps.common.client_ip import client_ip
 from apps.common.exceptions import AppError, RateLimitedError
 
 from .models import OTPChallenge, User
-from .notifications import OTP_TTL_SECONDS, send_otp
+from .notifications import OTP_TTL_SECONDS, send_otp, sms_delivery_available
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,17 @@ class InvalidChallengeError(AppError):
 class DeliveryUnavailableError(AppError):
     status_code = 503
     code = "delivery_unavailable"
-    message = "We could not send a code right now. Please try again later."
+    message = "ارسال کد تأیید در حال حاضر ممکن نیست. لطفاً بعداً دوباره تلاش کنید."
+
+
+class SmsUnavailableError(DeliveryUnavailableError):
+    code = "sms_unavailable"
+    message = "خدمات پیامکی در حال حاضر فعال نیست. لطفاً از روش ایمیل استفاده کنید."
+
+
+def require_sms_delivery(channel: str) -> None:
+    if channel == OTPChallenge.Channel.SMS and not sms_delivery_available():
+        raise SmsUnavailableError()
 
 
 def _limit_key(action: str, category: str, value: str) -> str:
@@ -133,6 +143,7 @@ def issue_challenge(
     async_delivery: bool = False,
 ) -> OTPChallenge:
     throttle(request, f"issue-{purpose}", identifier=identifier, user_id=user.pk)
+    require_sms_delivery(channel)
     now = timezone.now()
     with transaction.atomic():
         User.objects.select_for_update().get(pk=user.pk)

@@ -8,7 +8,9 @@ from ninja.decorators import decorate_view
 
 from . import services
 from .models import User
+from .notifications import email_delivery_available, sms_delivery_available
 from .schemas import (
+    AuthCapabilitiesOut,
     AuthOut,
     ChallengeCodeIn,
     ChallengeOut,
@@ -26,6 +28,14 @@ from .schemas import (
 )
 
 router = Router(tags=["auth"])
+
+
+@router.get("/capabilities/", response=AuthCapabilitiesOut, operation_id="auth_capabilities")
+def capabilities(request: HttpRequest) -> AuthCapabilitiesOut:
+    return AuthCapabilitiesOut(
+        sms_available=sms_delivery_available(),
+        email_available=email_delivery_available(),
+    )
 
 
 def _user_out(user: User) -> UserOut:

@@ -20,6 +20,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   invalid_code: "کد نامعتبر یا منقضی است. کد تازه درخواست کنید.",
   invalid_reset_authorization: "مجوز بازیابی منقضی شده است. دوباره درخواست کنید.",
   delivery_unavailable: "ارسال کد در حال حاضر ممکن نیست. کمی بعد دوباره تلاش کنید.",
+  sms_unavailable: "ارسال پیامک در حال حاضر فعال نیست. برای دریافت کد از ایمیل استفاده کنید.",
   rate_limited: "تعداد تلاش‌ها زیاد است. لطفاً کمی بعد دوباره تلاش کنید.",
   validation_error: "اطلاعات واردشده معتبر نیست.",
 };

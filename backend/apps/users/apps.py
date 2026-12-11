@@ -11,5 +11,5 @@ class UsersConfig(AppConfig):
     def ready(self) -> None:
         validate_sms_backend_settings(
             debug=settings.DEBUG,
-            backend=getattr(settings, "SMS_BACKEND", "provider"),
+            backend=getattr(settings, "SMS_BACKEND", "disabled"),
         )

@@ -81,7 +81,12 @@ def test_production_localhost_sender_is_rejected() -> None:
         )
 
 
-@override_settings(DEBUG=False, SMS_PROVIDER_CLASS="", SMS_DEV_INBOX="reader@example.com")
+@override_settings(
+    DEBUG=False,
+    SMS_BACKEND="disabled",
+    SMS_PROVIDER_CLASS="",
+    SMS_DEV_INBOX="reader@example.com",
+)
 def test_sms_fails_closed_without_provider() -> None:
     with pytest.raises(notifications.DeliveryError):
         notifications.send_otp(
@@ -90,6 +95,41 @@ def test_sms_fails_closed_without_provider() -> None:
             code="123456",
             purpose="login",
         )
+
+
+@override_settings(DEBUG=False, SMS_BACKEND="disabled", SMS_PROVIDER_CLASS="")
+def test_disabled_sms_never_loads_provider_or_logs_otp(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def unexpected_provider(_path: str) -> None:
+        raise AssertionError("Disabled SMS must not load a provider")
+
+    monkeypatch.setattr(notifications, "import_string", unexpected_provider)
+    with (
+        caplog.at_level(logging.INFO, logger="apps.users.notifications"),
+        pytest.raises(notifications.DeliveryError),
+    ):
+        notifications.send_otp(
+            destination="+989121234567", channel="sms", code="654321", purpose="login"
+        )
+    assert "654321" not in caplog.text
+
+
+@override_settings(DEBUG=False, SMS_BACKEND="disabled")
+def test_console_backend_cannot_log_otp_in_production(caplog: pytest.LogCaptureFixture) -> None:
+    with (
+        caplog.at_level(logging.INFO, logger="apps.users.notifications"),
+        pytest.raises(notifications.DeliveryError),
+    ):
+        notifications.ConsoleSmsBackend().send_verification_code(
+            destination="+989121234567", code="654321", purpose="login"
+        )
+    assert "654321" not in caplog.text
+
+
+@override_settings(DEBUG=False, SMS_BACKEND="provider", SMS_PROVIDER_CLASS="missing.Provider")
+def test_invalid_provider_is_not_reported_available() -> None:
+    assert notifications.sms_delivery_available() is False
 
 
 def test_console_sms_backend_is_rejected_without_debug() -> None:
@@ -139,6 +179,7 @@ def test_celery_otp_task_logs_code_and_persists_verifier(
 
 @override_settings(
     DEBUG=True,
+    SMS_BACKEND="provider",
     SMS_PROVIDER_CLASS="",
     SMS_DEV_INBOX="developer@example.com",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -154,7 +195,7 @@ def test_development_sms_preview_uses_configured_mailbox() -> None:
     assert "+989121234567" in mail.outbox[0].body
 
 
-@override_settings(DEBUG=False, SMS_PROVIDER_CLASS="providers.Example")
+@override_settings(DEBUG=False, SMS_BACKEND="provider", SMS_PROVIDER_CLASS="providers.Example")
 def test_sms_provider_must_confirm_acceptance(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = SimpleNamespace(send_sms=lambda **_kwargs: False)
     monkeypatch.setattr(notifications, "import_string", lambda _path: lambda: provider)
@@ -179,7 +220,7 @@ def test_invalid_otp_is_rejected_before_delivery() -> None:
 
 
 @pytest.mark.django_db
-@override_settings(DEBUG=False, SMS_PROVIDER_CLASS="providers.Example")
+@override_settings(DEBUG=False, SMS_BACKEND="provider", SMS_PROVIDER_CLASS="providers.Example")
 def test_mobile_only_password_change_notice_uses_sms(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -206,7 +247,7 @@ def test_mobile_only_password_change_notice_uses_sms(
     assert "123456" not in submissions[0]["message"]
 
 
-@override_settings(DEBUG=False, SMS_PROVIDER_CLASS="providers.Example")
+@override_settings(DEBUG=False, SMS_BACKEND="provider", SMS_PROVIDER_CLASS="providers.Example")
 def test_password_change_sms_rejection_is_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = SimpleNamespace(send_sms=lambda **_kwargs: False)
     monkeypatch.setattr(notifications, "import_string", lambda _path: lambda: provider)

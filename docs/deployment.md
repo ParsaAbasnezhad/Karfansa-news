@@ -26,10 +26,11 @@ Compose v2. Never run `docker compose down -v` on a data-bearing deployment.
    passwords. Production Redis requires authentication; the cache, Celery
    broker, and result backend use the same password. Set the exact hostname in
    `DJANGO_ALLOWED_HOSTS` and its HTTPS origin in
-   `DJANGO_CSRF_TRUSTED_ORIGINS`. Configure working SMTP and a working SMS
-   provider: the current frontend exposes both account flows. Store secrets in
-   the host secret manager where available. Never copy them into a frontend
-   `VITE_` variable.
+   `DJANGO_CSRF_TRUSTED_ORIGINS`. Configure working SMTP for email authentication;
+   leave `SMS_BACKEND=disabled` until a real SMS provider is purchased, configured,
+   and verified. Mobile OTP actions are then unavailable in the UI and API.
+   Store secrets in the host secret manager where available. Never copy them
+   into a frontend `VITE_` variable.
 3. Verify the host proxy is the only way into the loopback frontend port.
    `DJANGO_TRUST_X_FORWARDED_PROTO=true` and `DJANGO_TRUST_X_REAL_IP=true`
    are safe only for this topology. Set both to `false` if that trust boundary
@@ -92,9 +93,14 @@ any enforced policy, especially the article structured-data script.
 PUBLIC_HOST=REPLACE_WITH_PUBLIC_HOSTNAME
 curl --fail --show-error --head "https://$PUBLIC_HOST/"
 curl --fail --show-error "https://$PUBLIC_HOST/api/v1/health/"
+curl --fail --show-error "https://$PUBLIC_HOST/api/v1/auth/capabilities/"
 curl --show-error --head "https://$PUBLIC_HOST/unknown-route"
 curl --show-error --head "https://$PUBLIC_HOST/sitemap.xml"
 ```
+
+With SMS disabled, the capabilities response must report `sms_available: false`.
+It should report `email_available: true` only after SMTP and the sender are
+configured; confirm actual email delivery with a controlled test account.
 
 The production React build always uses the relative `/api/v1` URL. The
 Nginx route allowlist in `frontend/nginx.conf` must be updated when React
@@ -156,7 +162,8 @@ reopening traffic.
 
 - Choose hostname, TLS proxy/certificate, monitoring, log retention, and
   off-host backup location.
-- Verify SMTP/SMS delivery and all authentication flows on staging.
+- Verify SMTP delivery and email authentication on staging. When SMS is activated,
+  verify real provider acceptance and mobile authentication separately.
 - Verify host-level firewalls, proxy header sanitation, time sync, and outbound
   RSS access. Docker alone does not provide these controls.
 - Set resource limits and worker concurrency based on measured production load;

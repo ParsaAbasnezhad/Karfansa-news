@@ -16,6 +16,7 @@ import {
   validMobile,
   validatePasswordPair,
 } from "@/features/auth/validation";
+import { SMS_UNAVAILABLE_MESSAGE, useAuthCapabilities } from "@/features/auth/useAuthCapabilities";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export function RegisterPage() {
@@ -29,6 +30,8 @@ export function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [validationError, setValidationError] = useState("");
+  const capabilities = useAuthCapabilities();
+  const smsAvailable = capabilities.data?.sms_available === true;
   const register = useMutation({
     mutationFn: () =>
       authApi.register({
@@ -51,7 +54,8 @@ export function RegisterPage() {
     event.preventDefault();
     if (register.isPending) return;
     let message: string;
-    if (!firstName.trim() || !lastName.trim()) message = "نام و نام خانوادگی الزامی است.";
+    if (method === "sms" && !smsAvailable) message = SMS_UNAVAILABLE_MESSAGE;
+    else if (!firstName.trim() || !lastName.trim()) message = "نام و نام خانوادگی الزامی است.";
     else if (!email.trim() && !mobile.trim()) message = "ایمیل یا شماره موبایل را وارد کنید.";
     else if (email.trim() && !validEmail(normalizeIdentifier(email)))
       message = "ایمیل معتبر وارد کنید.";
@@ -138,11 +142,17 @@ export function RegisterPage() {
               name="verification_method"
               value="sms"
               checked={method === "sms"}
+              disabled={!smsAvailable}
               onChange={() => setMethod("sms")}
             />{" "}
             پیامک
           </label>
         </fieldset>
+        {!capabilities.isPending && !smsAvailable ? (
+          <p className="auth-hint" role="status">
+            {SMS_UNAVAILABLE_MESSAGE}
+          </p>
+        ) : null}
         <PasswordField
           label="رمز عبور"
           name="password"

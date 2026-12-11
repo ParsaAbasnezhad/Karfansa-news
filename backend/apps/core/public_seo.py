@@ -114,16 +114,23 @@ def _context(
     graph: list[dict[str, Any]],
     image: str = "",
     noindex: bool = False,
+    social_description: str = "",
     **content: Any,
 ) -> dict[str, Any]:
     graph_json = json.dumps(
-        {"@context": "https://schema.org", "@graph": [*_base_graph(), *graph]},
+        {
+            "@context": "https://schema.org",
+            "@graph": graph if page_type == "catalog" else [*_base_graph(), *graph],
+        },
         ensure_ascii=False,
         separators=(",", ":"),
     ).replace("<", "\\u003c")
     return {
         "title": title,
         "description": strip_tags(description).strip()[:320] or title,
+        "social_description": (
+            strip_tags(social_description).strip()[:320] if social_description else description
+        ),
         "canonical": canonical,
         "page_type": page_type,
         "json_ld": graph_json,
@@ -290,6 +297,76 @@ def public_page(request: HttpRequest, **kwargs: Any) -> HttpResponse:
                 page_type="contact",
                 graph=graph,
                 contact=contact_page,
+            ),
+        )
+
+    if path == "/catalog":
+        from apps.catalog import selectors as catalog_selectors
+        from apps.catalog.models import CatalogSEO
+
+        company = catalog_selectors.published_company()
+        platform = catalog_selectors.published_platform()
+        services = list(catalog_selectors.published_services())
+        audiences = list(catalog_selectors.published_audiences())
+        sections = list(catalog_selectors.published_sections())
+        seo = CatalogSEO.objects.filter(pk=1).first()
+        available = company is not None or platform is not None
+        fallback_description = (
+            company.short_intro if company else platform.introduction if platform else ""
+        )
+        title = (
+            (seo.meta_title if seo and seo.meta_title else "کاتالوگ کارفنسا")
+            if available
+            else "کاتالوگ کارفنسا | به‌زودی"
+        )
+        description = (
+            (seo.meta_description if seo and seo.meta_description else fallback_description)
+            if available
+            else "اطلاعات کاتالوگ کارفنسا پس از تأیید و انتشار در دسترس خواهد بود."
+        )
+        image_field = (
+            seo.og_image if seo and seo.og_image else company.cover_image if company else None
+        )
+        social_image = catalog_selectors.media_url(image_field) if image_field else ""
+        canonical = seo.canonical_url if seo and seo.canonical_url else site_url("/catalog")
+        graph: list[dict[str, Any]] = []
+        if available:
+            organization: dict[str, Any] = {
+                "@type": "Organization",
+                "name": company.official_name if company else platform.name,
+                "url": canonical,
+            }
+            if company and company.logo:
+                logo_url = catalog_selectors.media_url(company.logo)
+                if logo_url:
+                    organization["logo"] = site_url(logo_url)
+            graph = [
+                organization,
+                {
+                    "@type": "WebPage",
+                    "name": title,
+                    "url": canonical,
+                    "inLanguage": "fa-IR",
+                },
+            ]
+        robots_noindex = not available or bool(seo and seo.robots != CatalogSEO.Robots.INDEX)
+        return _render(
+            request,
+            _context(
+                title=title,
+                description=description,
+                canonical=canonical,
+                page_type="catalog",
+                graph=graph,
+                image=site_url(social_image) if social_image else "",
+                noindex=robots_noindex,
+                social_description=seo.social_description if seo else "",
+                catalog_company=company,
+                catalog_platform=platform,
+                catalog_services=services,
+                catalog_audiences=audiences,
+                catalog_sections=sections,
+                catalog_available=available,
             ),
         )
 

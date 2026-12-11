@@ -29,7 +29,13 @@ export interface ChallengeResponse {
   challenge_id: string;
 }
 
+export interface AuthCapabilities {
+  sms_available: boolean;
+  email_available: boolean;
+}
+
 export const authApi = {
+  capabilities: () => apiClient.get<AuthCapabilities>(`${root}capabilities/`),
   me: () => apiClient.get<{ user: AuthUser }>(`${root}me/`),
   updateProfile: (input: { first_name: string; last_name: string }) =>
     apiClient.patch<{ user: AuthUser }>(`${root}me/`, input),

@@ -12,7 +12,8 @@ import {
   PasswordField,
 } from "@/features/auth/components";
 import { sessionKey } from "@/features/auth/session";
-import { normalizeIdentifier, safeRedirect } from "@/features/auth/validation";
+import { SMS_UNAVAILABLE_MESSAGE, useAuthCapabilities } from "@/features/auth/useAuthCapabilities";
+import { normalizeIdentifier, safeRedirect, validMobile } from "@/features/auth/validation";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export function LoginPage() {
@@ -24,6 +25,8 @@ export function LoginPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [validationError, setValidationError] = useState("");
+  const capabilities = useAuthCapabilities();
+  const smsAvailable = capabilities.data?.sms_available === true;
 
   const login = useMutation({
     mutationFn: () => authApi.login(normalizeIdentifier(identifier), password),
@@ -53,6 +56,8 @@ export function LoginPage() {
         return;
       }
       login.mutate();
+    } else if (validMobile(identifier) && !smsAvailable) {
+      setValidationError(SMS_UNAVAILABLE_MESSAGE);
     } else requestOtp.mutate();
   };
 
@@ -100,7 +105,7 @@ export function LoginPage() {
       ) : null}
       <form className="auth-form" onSubmit={submit} noValidate>
         <AuthField
-          label="ایمیل یا شماره موبایل"
+          label={mode === "otp" && !smsAvailable ? "ایمیل" : "ایمیل یا شماره موبایل"}
           name="identifier"
           autoComplete="username"
           inputMode="email"
@@ -129,7 +134,11 @@ export function LoginPage() {
             </Link>
           </>
         ) : (
-          <p className="auth-hint">کد ورود به راه ارتباطی تأییدشده شما فرستاده می‌شود.</p>
+          <p className="auth-hint">
+            {smsAvailable
+              ? "کد ورود به راه ارتباطی تأییدشده شما فرستاده می‌شود."
+              : "کد ورود در حال حاضر فقط از طریق ایمیل ارسال می‌شود."}
+          </p>
         )}
         <AuthFeedback error={validationError || login.error || requestOtp.error} />
         <button

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fa-IR" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>پیش‌نمایش کاتالوگ کارفنسا</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f5f6f5; color: #172b3a; font: 16px/2 Tahoma, sans-serif; }
+      main { width: min(1100px, 100%); margin: auto; padding: 28px 20px 72px; }
+      header, section, article { padding: 22px; border: 1px solid #dfe4e5; background: white; }
+      header { margin-bottom: 20px; background: #142b43; color: white; }
+      section { margin-top: 16px; }
+      h1, h2, h3, p { margin: 0 0 10px; }
+      h1 { font-size: clamp(26px, 5vw, 44px); }
+      h2 { color: #275c79; }
+      h3 { font-size: 17px; }
+      .state { display: inline-block; padding: 1px 9px; border: 1px solid currentColor; font-size: 12px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+      .grid img { display: block; width: 100%; max-height: 220px; object-fit: cover; }
+      .muted { color: #64747d; }
+      @media print { @page { size: A4; margin: 16mm; } body { background: white; } main { padding: 0; } section, article { break-inside: avoid; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>پیش‌نمایش کاتالوگ</h1>
+        <p>این پیش‌نمایش فقط برای کارکنان مجاز است و محتوای پیش‌نویس را نیز نشان می‌دهد.</p>
+        {% if company %}
+          <span class="state">{% if company.is_published %}منتشرشده{% else %}پیش‌نویس{% endif %}</span>
+          <h2>{{ company.official_name|default:"نام شرکت وارد نشده است" }}</h2>
+          {% if company_logo_url %}<img src="{{ company_logo_url }}" alt="نشان {{ company.official_name }}" style="width:96px;height:72px;object-fit:contain">{% endif %}
+          {% if company_cover_url %}<img src="{{ company_cover_url }}" alt="" style="display:block;width:100%;max-height:300px;object-fit:cover">{% endif %}
+          <p>{{ company.slogan }}</p>
+          <p>{{ company.short_intro }}</p>
+        {% endif %}
+      </header>
+      {% if company %}
+        <section>
+          <h2>معرفی شرکت</h2>
+          <p>{{ company.description }}</p>
+          {% if company.mission %}<h3>مأموریت</h3><p>{{ company.mission }}</p>{% endif %}
+          {% if company.vision %}<h3>چشم‌انداز</h3><p>{{ company.vision }}</p>{% endif %}
+          {% if company.values %}<h3>ارزش‌ها</h3><p>{{ company.values }}</p>{% endif %}
+          {% if company.manager_name %}<h3>{{ company.manager_name }}{% if company.manager_title %} · {{ company.manager_title }}{% endif %}</h3><p>{{ company.manager_bio }}</p>{% endif %}
+        </section>
+      {% endif %}
+      {% if platform %}
+        <section>
+          <span class="state">{% if platform.is_published %}منتشرشده{% else %}پیش‌نویس{% endif %}</span>
+          <h2>{{ platform.name|default:"نام پلتفرم وارد نشده است" }}</h2>
+          <p>{{ platform.introduction }}</p>
+          <p>{{ platform.description }}</p>
+          <p>{{ platform.capabilities }}</p>
+        </section>
+      {% endif %}
+      {% if services %}
+        <section><h2>خدمات</h2><div class="grid">
+          {% for item in services %}
+            <article><span class="state">{% if item.is_published %}منتشرشده{% else %}پیش‌نویس{% endif %}</span><h3>{{ item.title }}</h3><p>{{ item.short_description }}</p><p>{{ item.description }}</p></article>
+          {% endfor %}
+        </div></section>
+      {% endif %}
+      {% if audiences %}
+        <section><h2>مخاطبان</h2><div class="grid">
+          {% for item in audiences %}
+            <article><span class="state">{% if item.is_published %}منتشرشده{% else %}پیش‌نویس{% endif %}</span><h3>{{ item.title }}</h3><p>{{ item.description }}</p><p>{{ item.benefits }}</p></article>
+          {% endfor %}
+        </div></section>
+      {% endif %}
+      {% if sections %}
+        <section><h2>بخش‌های کاتالوگ</h2><div class="grid">
+          {% for item in sections %}
+            <article><span class="state">{% if item.is_published and item.is_visible %}نمایش عمومی{% else %}پیش‌نویس یا پنهان{% endif %}</span><h3>{{ item.title|default:item.identifier }}</h3><p>{{ item.subtitle }}</p><p>{{ item.body }}</p></article>
+          {% endfor %}
+        </div></section>
+      {% endif %}
+      {% if media %}
+        <section><h2>رسانه‌ها</h2><div class="grid">
+          {% for item in media %}
+            <article><span class="state">{% if item.is_published %}منتشرشده{% else %}پیش‌نویس{% endif %}</span><h3>{{ item.caption|default:item.alt_text }}</h3>
+              {% if item.kind == "pdf" and item.preview_url %}<a href="{{ item.preview_url }}">دریافت PDF پیش‌نمایش</a>{% elif item.preview_url %}<img src="{{ item.preview_url }}" alt="{{ item.alt_text }}">{% endif %}
+            </article>
+          {% endfor %}
+        </div></section>
+      {% endif %}
+      <p class="muted" style="margin-top:20px">نسخه عمومی کاتالوگ: <a href="/catalog" rel="noopener noreferrer">/catalog</a></p>
+    </main>
+  </body>
+</html>

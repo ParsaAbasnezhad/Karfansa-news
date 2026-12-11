@@ -12,12 +12,18 @@ import {
   PasswordField,
 } from "@/features/auth/components";
 import { sessionKey, useSession } from "@/features/auth/session";
+import { SMS_UNAVAILABLE_MESSAGE, useAuthCapabilities } from "@/features/auth/useAuthCapabilities";
 import { validatePasswordPair } from "@/features/auth/validation";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export function SecurityPage() {
   usePageMeta("امنیت حساب | کارفنسا");
   const { user } = useSession();
+  const capabilities = useAuthCapabilities();
+  const smsAvailable = capabilities.data?.sms_available === true;
+  const passwordChangeRequiresSms = Boolean(
+    user?.mobile_verified && !user?.email_verified && !smsAvailable,
+  );
   const navigate = useNavigate();
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
@@ -129,7 +135,7 @@ export function SecurityPage() {
             ) : (
               <button
                 type="button"
-                disabled={contact.isPending}
+                disabled={contact.isPending || !smsAvailable}
                 onClick={() => contact.mutate("sms")}
               >
                 تأیید موبایل
@@ -137,6 +143,11 @@ export function SecurityPage() {
             )
           ) : null}
         </div>
+        {user?.mobile && !user.mobile_verified && !capabilities.isPending && !smsAvailable ? (
+          <p className="auth-hint" role="status">
+            {SMS_UNAVAILABLE_MESSAGE}
+          </p>
+        ) : null}
         <AuthFeedback error={contact.error} />
       </div>
       <div className="auth-security-section">
@@ -148,7 +159,7 @@ export function SecurityPage() {
           <button
             className="auth-outline-button"
             type="button"
-            disabled={requestChange.isPending}
+            disabled={requestChange.isPending || passwordChangeRequiresSms}
             onClick={() => {
               setSuccess("");
               requestChange.mutate();
@@ -207,6 +218,11 @@ export function SecurityPage() {
             </button>
           </form>
         )}
+        {passwordChangeRequiresSms ? (
+          <p className="auth-hint" role="status">
+            {SMS_UNAVAILABLE_MESSAGE}
+          </p>
+        ) : null}
         <AuthFeedback
           error={validationError || requestChange.error || resendChange.error || change.error}
           message={success}

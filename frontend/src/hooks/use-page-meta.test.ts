@@ -27,4 +27,12 @@ describe("canonicalUrl", () => {
   it("does not allow an external path to become canonical", () => {
     expect(canonicalUrl("//example.com/other")).toBe(`${SITE_ORIGIN}/`);
   });
+  it("accepts a clean external canonical only for an opted-in route", () => {
+    expect(canonicalUrl("/catalog", "https://karfansaplus.ir/catalog/", true)).toBe(
+      "https://karfansaplus.ir/catalog/",
+    );
+    expect(canonicalUrl("/catalog", "https://karfansaplus.ir/catalog/?q=1", true)).toBe(
+      `${SITE_ORIGIN}/catalog`,
+    );
+  });
 });

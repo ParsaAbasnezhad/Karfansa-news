@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "apps.contact",
     "apps.advertising",
     "apps.pages",
+    "apps.catalog",
 ]
 
 MIDDLEWARE = [
@@ -118,9 +119,9 @@ EMAIL_USE_SSL = env.bool("DJANGO_EMAIL_USE_SSL", default=False)
 EMAIL_TIMEOUT = env.int("DJANGO_EMAIL_TIMEOUT", default=10)
 DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="Karfansa <no-reply@localhost>")
 
-# SMS_BACKEND=console writes development codes to the application log and is
-# rejected when DEBUG=False. The provider backend fails closed if unconfigured.
-SMS_BACKEND = env("SMS_BACKEND", default="provider")
+# SMS is opt-in. Console delivery is development-only and rejected when DEBUG=False.
+# A provider must be configured explicitly before SMS authentication is enabled.
+SMS_BACKEND = env("SMS_BACKEND", default="disabled")
 SMS_PROVIDER_CLASS = env("SMS_PROVIDER_CLASS", default="")
 # Optional email preview for developers who prefer not to read SMS from logs.
 SMS_DEV_INBOX = env("SMS_DEV_INBOX", default="")

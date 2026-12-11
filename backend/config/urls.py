@@ -47,6 +47,8 @@ urlpatterns = [
     path("about/", public_page, name="public-about-slash"),
     path("contact", public_page, name="public-contact"),
     path("contact/", public_page, name="public-contact-slash"),
+    path("catalog", public_page, name="public-catalog"),
+    path("catalog/", public_page, name="public-catalog-slash"),
 ]
 
 if settings.DEBUG:

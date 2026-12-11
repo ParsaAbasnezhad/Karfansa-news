@@ -7,6 +7,7 @@ from ninja import NinjaAPI, Router, Status
 from ninja.errors import ValidationError
 
 from apps.advertising.api import router as advertising_router
+from apps.catalog.api import router as catalog_router
 from apps.common.exceptions import AppError
 from apps.contact.api import router as contact_router
 from apps.core import health
@@ -43,6 +44,7 @@ api.add_router("/contact", contact_router, tags=["contact"])
 api.add_router("/auth", auth_router, tags=["auth"])
 api.add_router("/advertising", advertising_router, tags=["advertising"])
 api.add_router("/pages", pages_router, tags=["pages"])
+api.add_router("/catalog", catalog_router, tags=["catalog"])
 
 
 def _error_response(

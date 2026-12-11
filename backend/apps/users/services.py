@@ -24,10 +24,12 @@ from .notifications import queue_security_notice
 from .otp import (
     DeliveryUnavailableError,
     InvalidChallengeError,
+    SmsUnavailableError,
     consume_challenge,
     enqueue_dummy_challenge,
     fake_challenge_id,
     issue_challenge,
+    require_sms_delivery,
     resend_fake_challenge,
     throttle,
 )
@@ -134,6 +136,8 @@ def _contact(user: User, channel: str) -> str:
 @public_response_floor
 def register(request: HttpRequest, payload: RegisterIn) -> str:
     throttle(request, "register", identifier=payload.email or payload.mobile)
+    if payload.verification_method == "sms":
+        require_sms_delivery(OTPChallenge.Channel.SMS)
     email = payload.email or ""
     mobile = payload.mobile
     channel = (
@@ -244,6 +248,8 @@ def password_login(request: HttpRequest, identifier: str, password: str) -> User
 def request_login_code(request: HttpRequest, identifier: str) -> str:
     throttle(request, "login-otp-request", identifier=identifier.strip().casefold())
     user, kind = _eligible_user(identifier)
+    if kind == "mobile":
+        require_sms_delivery(OTPChallenge.Channel.SMS)
     if user is None or kind == "username":
         return fake_challenge_id()
     channel = OTPChallenge.Channel.EMAIL if kind == "email" else OTPChallenge.Channel.SMS
@@ -256,6 +262,8 @@ def request_login_code(request: HttpRequest, identifier: str) -> str:
             identifier=_contact(user, channel),
             async_delivery=True,
         )
+    except SmsUnavailableError:
+        raise
     except (RateLimitedError, DeliveryUnavailableError):
         return fake_challenge_id()
     return str(challenge.pk)
@@ -279,6 +287,7 @@ def resend_code(request: HttpRequest, challenge_id: str) -> str:
     old = OTPChallenge.objects.select_related("user").filter(pk=parsed_id).first()
     if old is None:
         return resend_fake_challenge(challenge_id)
+    require_sms_delivery(old.channel)
     latest = (
         OTPChallenge.objects.filter(user=old.user, purpose=old.purpose, channel=old.channel)
         .order_by("-last_sent_at")
@@ -310,6 +319,8 @@ def resend_code(request: HttpRequest, challenge_id: str) -> str:
             identifier=_contact(old.user, old.channel),
             async_delivery=True,
         )
+    except SmsUnavailableError:
+        raise
     except (RateLimitedError, DeliveryUnavailableError):
         return fake_challenge_id()
     return str(challenge.pk)
@@ -319,6 +330,8 @@ def resend_code(request: HttpRequest, challenge_id: str) -> str:
 def forgot_password(request: HttpRequest, identifier: str) -> str:
     throttle(request, "forgot-password", identifier=identifier.strip().casefold())
     user, kind = _eligible_user(identifier)
+    if kind == "mobile":
+        require_sms_delivery(OTPChallenge.Channel.SMS)
     if user is None or kind == "username":
         return fake_challenge_id()
     channel = OTPChallenge.Channel.EMAIL if kind == "email" else OTPChallenge.Channel.SMS
@@ -331,6 +344,8 @@ def forgot_password(request: HttpRequest, identifier: str) -> str:
             identifier=_contact(user, channel),
             async_delivery=True,
         )
+    except SmsUnavailableError:
+        raise
     except (RateLimitedError, DeliveryUnavailableError):
         return fake_challenge_id()
     return str(challenge.pk)
@@ -431,6 +446,8 @@ def change_password(
 
 def request_contact_verification(request: HttpRequest, method: str) -> str:
     user = current_user(request)
+    if method == "sms":
+        require_sms_delivery(OTPChallenge.Channel.SMS)
     if method == "email":
         if not user.email or user.email_verified_at:
             raise AppError("No unverified email address is available.")

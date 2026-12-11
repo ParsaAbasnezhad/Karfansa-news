@@ -16,6 +16,8 @@ from django.db.models.functions import Concat, Trim
 from django.http import Http404, HttpRequest, HttpResponse
 from django.utils import timezone
 
+from apps.catalog import selectors as catalog_selectors
+from apps.catalog.models import CatalogSEO
 from apps.news.selectors import list_rss_news
 from apps.pages.models import AboutPage, ContactPage
 
@@ -135,12 +137,17 @@ def _entry(root: ET.Element, path: str, lastmod: datetime | None = None) -> ET.E
     return item
 
 
-def _static_counts(article_count: int | None = None) -> tuple[int, int, bool, bool]:
+def _static_counts(article_count: int | None = None) -> tuple[int, int, bool, bool, bool]:
+    seo = CatalogSEO.objects.filter(pk=1).first()
+    include_catalog = bool(
+        catalog_selectors.published_company() or catalog_selectors.published_platform()
+    ) and (seo is None or (seo.robots == CatalogSEO.Robots.INDEX and not seo.canonical_url))
     return (
         _categories().count(),
         _authors().count(),
         list_rss_news().exists(),
         bool(article_count) if article_count is not None else _published_articles().exists(),
+        include_catalog,
     )
 
 
@@ -151,8 +158,9 @@ def _static_entries(
     category_count: int,
     include_news: bool,
     include_editorial: bool,
+    include_catalog: bool,
 ) -> None:
-    fixed_count = 3 + include_news + include_editorial
+    fixed_count = 3 + include_news + include_editorial + include_catalog
     about = (
         AboutPage.objects.filter(pk=1).values_list("updated_at", flat=True).first()
         if start < fixed_count
@@ -169,6 +177,8 @@ def _static_entries(
     if include_editorial:
         fixed.append(("/editorial", None))
     fixed.extend((("/about", about), ("/contact", contact)))
+    if include_catalog:
+        fixed.append(("/catalog", None))
     for path, lastmod in fixed[start:stop]:
         _entry(root, path, lastmod)
     if stop <= len(fixed):
@@ -202,13 +212,20 @@ def _urlset(
     category_count: int = 0,
     include_news: bool = False,
     include_editorial: bool = False,
+    include_catalog: bool = False,
     article_start: int = 0,
     article_stop: int = 0,
 ) -> bytes:
     root = ET.Element(f"{{{SITEMAP_NS}}}urlset")
     if static_stop > static_start:
         _static_entries(
-            root, static_start, static_stop, category_count, include_news, include_editorial
+            root,
+            static_start,
+            static_stop,
+            category_count,
+            include_news,
+            include_editorial,
+            include_catalog,
         )
     if article_stop > article_start:
         _article_entries(root, article_start, article_stop)
@@ -226,16 +243,23 @@ def _index(paths: list[str]) -> bytes:
 def editorial_sitemap(request: HttpRequest) -> HttpResponse:
     def build() -> bytes:
         article_count = _published_articles().count()
-        category_count, author_count, include_news, include_editorial = _static_counts(
-            article_count
+        (
+            category_count,
+            author_count,
+            include_news,
+            include_editorial,
+            include_catalog,
+        ) = _static_counts(article_count)
+        static_count = (
+            3 + include_news + include_editorial + include_catalog + category_count + author_count
         )
-        static_count = 3 + include_news + include_editorial + category_count + author_count
         if static_count + article_count <= CHUNK_SIZE:
             return _urlset(
                 static_stop=static_count,
                 category_count=category_count,
                 include_news=include_news,
                 include_editorial=include_editorial,
+                include_catalog=include_catalog,
                 article_stop=article_count,
             )
         paths = [
@@ -252,8 +276,10 @@ def editorial_sitemap(request: HttpRequest) -> HttpResponse:
 
 
 def static_sitemap_page(request: HttpRequest, page: int) -> HttpResponse:
-    category_count, author_count, include_news, include_editorial = _static_counts()
-    count = 3 + include_news + include_editorial + category_count + author_count
+    category_count, author_count, include_news, include_editorial, include_catalog = (
+        _static_counts()
+    )
+    count = 3 + include_news + include_editorial + include_catalog + category_count + author_count
     if page < 1 or page > math.ceil(count / CHUNK_SIZE):
         raise Http404
     start = (page - 1) * CHUNK_SIZE
@@ -266,6 +292,7 @@ def static_sitemap_page(request: HttpRequest, page: int) -> HttpResponse:
             category_count=category_count,
             include_news=include_news,
             include_editorial=include_editorial,
+            include_catalog=include_catalog,
         ),
     )
 

@@ -63,10 +63,48 @@ class VerificationSmsProvider(SmsProvider, Protocol):
 
 
 def validate_sms_backend_settings(*, debug: bool, backend: str) -> None:
-    if backend not in {"console", "provider"}:
-        raise ImproperlyConfigured("SMS_BACKEND must be either 'console' or 'provider'.")
+    if backend not in {"disabled", "console", "provider"}:
+        raise ImproperlyConfigured("SMS_BACKEND must be 'disabled', 'console', or 'provider'.")
     if backend == "console" and not debug:
         raise ImproperlyConfigured("SMS_BACKEND=console is only allowed when DEBUG=True.")
+
+
+def sms_delivery_available() -> bool:
+    """Report whether a usable SMS delivery route is configured, without sending."""
+    backend = getattr(settings, "SMS_BACKEND", "disabled")
+    if backend == "disabled":
+        return False
+    if backend == "console":
+        return bool(settings.DEBUG)
+    if backend != "provider":
+        return False
+    provider_path = str(getattr(settings, "SMS_PROVIDER_CLASS", "") or "").strip()
+    if not provider_path:
+        return bool(settings.DEBUG and getattr(settings, "SMS_DEV_INBOX", ""))
+    if provider_path == "apps.users.notifications.ConsoleSmsBackend" and not settings.DEBUG:
+        return False
+    if provider_path == "apps.users.notifications.DevelopmentSmsPreviewProvider" and (
+        not settings.DEBUG or not getattr(settings, "SMS_DEV_INBOX", "")
+    ):
+        return False
+    if provider_path == "apps.users.providers.kavenegar.KavenegarSmsProvider" and (
+        not str(settings.KAVENEGAR_API_KEY).strip()
+        or not str(settings.KAVENEGAR_VERIFY_TEMPLATE).strip()
+    ):
+        return False
+    try:
+        return callable(import_string(provider_path))
+    except (ImportError, AttributeError, TypeError, ValueError):
+        return False
+
+
+def email_delivery_available() -> bool:
+    """Report whether the configured email backend can deliver account codes."""
+    try:
+        _require_real_email_backend()
+    except DeliveryError:
+        return False
+    return True
 
 
 def _mask_sms_destination(destination: str) -> str:
@@ -82,6 +120,8 @@ class ConsoleSmsBackend:
     """Log development SMS locally without making any network requests."""
 
     def send_verification_code(self, *, destination: str, code: str, purpose: str) -> bool:
+        if not settings.DEBUG:
+            raise DeliveryError("Console SMS is development-only")
         logger.info(
             "\n========================================\n"
             "[DEVELOPMENT SMS]\n"
@@ -98,6 +138,8 @@ class ConsoleSmsBackend:
         return True
 
     def send_sms(self, *, destination: str, message: str) -> bool:
+        if not settings.DEBUG:
+            raise DeliveryError("Console SMS is development-only")
         logger.info(
             "\n========================================\n"
             "[DEVELOPMENT SMS]\n"
@@ -131,8 +173,10 @@ class DevelopmentSmsPreviewProvider:
 
 
 def _sms_provider() -> SmsProvider:
-    backend = getattr(settings, "SMS_BACKEND", "provider")
+    backend = getattr(settings, "SMS_BACKEND", "disabled")
     validate_sms_backend_settings(debug=settings.DEBUG, backend=backend)
+    if not sms_delivery_available():
+        raise DeliveryError("SMS delivery is unavailable")
     if backend == "console":
         return ConsoleSmsBackend()
 

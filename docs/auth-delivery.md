@@ -27,8 +27,14 @@ The sender must verify SPF/DKIM/DMARC for production deliverability.
 
 ## SMS
 
-Set `SMS_BACKEND=console` with `DEBUG=True` for local development. The backend
-generates a cryptographically random six-digit OTP, logs it only to the
+Set `SMS_BACKEND=disabled` while no SMS service is purchased. Mobile OTP
+requests are unavailable and return a Persian service-unavailable message;
+email OTP remains available when production SMTP is configured. The public
+`/api/v1/auth/capabilities/` endpoint reports whether each delivery channel
+is configured. No SMS challenge is accepted as delivered in disabled mode.
+
+Set `SMS_BACKEND=console` with `DEBUG=True` only for local development. The
+backend generates a cryptographically random six-digit OTP, logs it only to the
 development application/Celery log, and reports accepted delivery so its
 HMAC verifier and `delivered_at` are saved normally. The destination is masked.
 This backend makes no network requests and is rejected during Django startup

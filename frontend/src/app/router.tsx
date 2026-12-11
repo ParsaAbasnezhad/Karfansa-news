@@ -22,11 +22,13 @@ import { ForgotPasswordPage, ResetPasswordPage } from "@/features/auth/RecoveryP
 import { SecurityPage } from "@/features/auth/SecurityPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { ProfilePage } from "@/features/profile/ProfilePage";
+import { CatalogPage } from "@/features/catalog/CatalogPage";
 
 /* Lightweight local fallback used for lazy routes during navigation and initial load. */
 const pageFallback = <PageSkeleton />;
 
 export const router = createBrowserRouter([
+  { path: "/catalog", element: <CatalogPage /> },
   {
     path: "/",
     element: <AppLayout />,

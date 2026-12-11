@@ -65,9 +65,11 @@ workers cannot consume the same challenge.
 
 Serve the frontend and `/api/` on the same HTTPS origin through the existing
 reverse proxy so session and CSRF cookies remain first party. Configure a real
-SMTP backend and verified sender before enabling email registration. Configure an
-SMS provider adapter from its official documentation before enabling production
-mobile delivery. Start the existing PostgreSQL, Redis, backend, and Celery worker
-services; apply the additive migration before serving the new frontend. Preserve
+SMTP backend and verified sender before enabling email registration. Leave
+`SMS_BACKEND=disabled` while no SMS provider is available; mobile OTP actions
+remain unavailable and email flows still work with SMTP. Configure and verify
+an SMS provider adapter before switching to `SMS_BACKEND=provider`. Start the
+existing PostgreSQL, Redis, backend, and Celery worker services; apply the
+additive migration before serving the new frontend. Preserve
 the named database and Redis volumes. See [auth-delivery.md](auth-delivery.md) for
 notification settings.

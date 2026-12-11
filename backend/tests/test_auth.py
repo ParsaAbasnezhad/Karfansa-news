@@ -20,10 +20,22 @@ from apps.users.otp import InvalidChallengeError, consume_challenge, issue_chall
 pytestmark = pytest.mark.django_db
 
 
+class IsolatedSmsProvider:
+    """A test-only provider that catches any delivery outside the OTP capture fixture."""
+
+    def send_verification_code(self, **_kwargs: object) -> bool:
+        raise AssertionError("OTP delivery must use the isolated test capture")
+
+    def send_sms(self, **_kwargs: object) -> bool:
+        raise AssertionError("SMS delivery must use the isolated test capture")
+
+
 @pytest.fixture(autouse=True)
 def auth_env(settings, monkeypatch):
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     settings.AUTH_PUBLIC_RESPONSE_FLOOR_SECONDS = 0
+    settings.SMS_BACKEND = "provider"
+    settings.SMS_PROVIDER_CLASS = "tests.test_auth.IsolatedSmsProvider"
     cache.clear()
     sent = []
 
@@ -159,6 +171,75 @@ def test_console_sms_registration_delivers_verifiable_code_without_api_disclosur
     )
     assert verified.status_code == 200
     assert verified.json()["user"]["mobile_verified"] is True
+
+
+def test_disabled_sms_blocks_auth_actions_without_creating_challenges(client, auth_env, settings):
+    settings.SMS_BACKEND = "disabled"
+    settings.SMS_PROVIDER_CLASS = ""
+
+    registration = post(
+        client,
+        "register",
+        registration_payload(email=None, verification_method="sms"),
+    )
+    assert registration.status_code == 503
+    assert get_user_model().objects.count() == 0
+
+    user = registered_user(mobile="+989121234567")
+    responses = [
+        registration,
+        post(client, "request-login-otp", {"identifier": "09121234567"}),
+        post(client, "request-login-otp", {"identifier": "09129876543"}),
+        post(client, "forgot-password", {"identifier": "09121234567"}),
+        post(client, "forgot-password", {"identifier": "09129876543"}),
+    ]
+    assert all(response.status_code == 503 for response in responses)
+    assert all(response.json()["error"]["code"] == "sms_unavailable" for response in responses)
+    assert all("پیامکی" in response.json()["error"]["message"] for response in responses)
+    assert responses[1].json() == responses[2].json()
+    assert responses[3].json() == responses[4].json()
+    assert OTPChallenge.objects.count() == 0
+    assert auth_env == []
+
+    client.force_login(user)
+    user.email_verified_at = None
+    user.save(update_fields=["email_verified_at"])
+    password_change = post(client, "request-change-password-otp", {})
+    assert password_change.status_code == 503
+
+    user.mobile_verified_at = None
+    user.save(update_fields=["mobile_verified_at"])
+    contact_verification = post(client, "request-contact-verification", {"method": "sms"})
+    assert contact_verification.status_code == 503
+    assert OTPChallenge.objects.count() == 0
+    assert auth_env == []
+
+
+def test_email_registration_remains_available_without_sms_when_smtp_configured(
+    client, auth_env, settings
+):
+    settings.DEBUG = False
+    settings.SMS_BACKEND = "disabled"
+    settings.SMS_PROVIDER_CLASS = ""
+    settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    settings.DEFAULT_FROM_EMAIL = "Karfansa <no-reply@example.com>"
+
+    capabilities = client.get("/api/v1/auth/capabilities/")
+    assert capabilities.status_code == 200
+    assert capabilities.json() == {"sms_available": False, "email_available": True}
+
+    response = post(client, "register", registration_payload(mobile=None))
+    assert response.status_code == 201
+    assert len(auth_env) == 1
+    assert auth_env[0]["channel"] == "email"
+    challenge = OTPChallenge.objects.get(pk=response.json()["challenge_id"])
+    assert challenge.delivered_at is not None
+    verified = post(
+        client,
+        "verify-registration",
+        {"challenge_id": str(challenge.pk), "code": auth_env[0]["code"]},
+    )
+    assert verified.status_code == 200
 
 
 def test_duplicate_and_invalid_registration(client, auth_env):

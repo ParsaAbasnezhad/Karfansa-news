@@ -8,12 +8,15 @@ let lastSeoLocation: string | undefined;
 interface PageMetaOptions {
   type?: "website" | "article" | undefined;
   image?: string | undefined;
+  socialDescription?: string | undefined;
   publishedAt?: string | undefined;
   modifiedAt?: string | undefined;
   author?: string | undefined;
   section?: string | undefined;
   canonicalPath?: string | undefined;
   canonicalUrl?: string | undefined;
+  allowExternalCanonical?: boolean | undefined;
+  siteName?: string | undefined;
   robots?: "index,follow" | "noindex,follow" | "noindex,nofollow";
 }
 
@@ -34,11 +37,11 @@ function removeMeta(key: string, attribute: "name" | "property" = "property") {
   document.querySelectorAll(`meta[${attribute}="${key}"]`).forEach((tag) => tag.remove());
 }
 
-export function canonicalUrl(path: string, override?: string): string {
+export function canonicalUrl(path: string, override?: string, allowExternal = false): string {
   if (override) {
     try {
       const url = new URL(override);
-      if (url.protocol === "https:" && url.origin === SITE_ORIGIN && !url.search && !url.hash) {
+      if (url.protocol === "https:" && (allowExternal || url.origin === SITE_ORIGIN) && !url.search && !url.hash) {
         return url.href;
       }
     } catch {
@@ -52,9 +55,9 @@ export function canonicalUrl(path: string, override?: string): string {
   return route.href;
 }
 
-function publicImageUrl(image: string): string | undefined {
+function publicImageUrl(image: string, base = SITE_ORIGIN): string | undefined {
   try {
-    const url = new URL(image, SITE_ORIGIN);
+    const url = new URL(image, base);
     return url.protocol === "https:" ? url.href : undefined;
   } catch {
     return undefined;
@@ -63,6 +66,7 @@ function publicImageUrl(image: string): string | undefined {
 
 export function usePageMeta(title: string, description?: string, options?: PageMetaOptions): void {
   const image = options?.image;
+  const socialDescription = options?.socialDescription;
   const type = options?.type ?? "website";
   const publishedAt = options?.publishedAt;
   const modifiedAt = options?.modifiedAt;
@@ -70,9 +74,12 @@ export function usePageMeta(title: string, description?: string, options?: PageM
   const section = options?.section;
   const path = options?.canonicalPath;
   const override = options?.canonicalUrl;
-  const privateRoute = /^\/(?:login|register|verify|forgot-password|reset-password|account|status)(?:\/|$)/.test(
-    typeof window === "undefined" ? "" : window.location.pathname,
-  );
+  const allowExternal = options?.allowExternalCanonical ?? false;
+  const siteName = options?.siteName ?? SITE_NAME;
+  const privateRoute =
+    /^\/(?:login|register|verify|forgot-password|reset-password|account|status)(?:\/|$)/.test(
+      typeof window === "undefined" ? "" : window.location.pathname,
+    );
   const robots = options?.robots ?? (privateRoute ? "noindex,nofollow" : "index,follow");
 
   useEffect(() => {
@@ -85,7 +92,7 @@ export function usePageMeta(title: string, description?: string, options?: PageM
     document.documentElement.lang = "fa-IR";
     document.documentElement.dir = "rtl";
 
-    const url = canonicalUrl(path ?? window.location.pathname, override);
+    const url = canonicalUrl(path ?? window.location.pathname, override, allowExternal);
     const canonicals = document.querySelectorAll<HTMLLinkElement>('link[rel="canonical"]');
     const canonical = canonicals[0] ?? document.createElement("link");
     if (!canonicals.length) {
@@ -100,16 +107,21 @@ export function usePageMeta(title: string, description?: string, options?: PageM
     const summary = description?.trim() || title;
     setMeta("description", summary, "name");
     setMeta("robots", robots, "name");
-    setMeta("googlebot", robots === "index,follow" ? "index,follow,max-image-preview:large" : robots, "name");
+    setMeta(
+      "googlebot",
+      robots === "index,follow" ? "index,follow,max-image-preview:large" : robots,
+      "name",
+    );
     setMeta("og:title", title);
-    setMeta("og:description", summary);
+    const socialSummary = socialDescription?.trim() || summary;
+    setMeta("og:description", socialSummary);
     setMeta("og:type", type);
     setMeta("og:url", url);
     setMeta("og:locale", "fa_IR");
-    setMeta("og:site_name", SITE_NAME);
+    setMeta("og:site_name", siteName);
     setMeta("twitter:title", title, "name");
-    setMeta("twitter:description", summary, "name");
-    const imageUrl = image ? publicImageUrl(image) : undefined;
+    setMeta("twitter:description", socialSummary, "name");
+    const imageUrl = image ? publicImageUrl(image, url) : undefined;
     setMeta("twitter:card", imageUrl ? "summary_large_image" : "summary", "name");
     if (imageUrl) {
       setMeta("og:image", imageUrl);
@@ -126,5 +138,20 @@ export function usePageMeta(title: string, description?: string, options?: PageM
     else removeMeta("article:author");
     if (type === "article" && section) setMeta("article:section", section);
     else removeMeta("article:section");
-  }, [title, description, type, image, publishedAt, modifiedAt, author, section, path, override, robots]);
+  }, [
+    title,
+    description,
+    type,
+    image,
+    socialDescription,
+    publishedAt,
+    modifiedAt,
+    author,
+    section,
+    path,
+    override,
+    allowExternal,
+    siteName,
+    robots,
+  ]);
 }
